@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
 import { parseM3U } from "./parseM3U";
@@ -9,13 +9,14 @@ import Menu from "./Menu";
 import Secao from "./Secao";
 import Playlists from "./Playlists";
 import TelaFavoritos from "./TelaFavoritos";
+import { criarIndice } from "./indice";
 import "./App.css";
 
-// Abra com ?teclas no endereço para ver o código de cada tecla apertada
-const mostrarTeclas = new URLSearchParams(window.location.search).has("teclas");
-
 export default function App() {
+  // Playlists salvas no navegador da TV
   const [playlists, setPlaylists] = useState<Playlist[]>(lerPlaylists);
+
+  // Id da playlist em uso. Começa com a última usada ou a primeira da lista.
   const [ativaId, setAtivaId] = useState<string | null>(() => {
     const salva = lerAtiva();
     if (salva) return salva;
@@ -27,25 +28,31 @@ export default function App() {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
   const [avisoEpg, setAvisoEpg] = useState("");
+  // Mudar este número força o app a baixar a lista de novo
   const [recarga, setRecarga] = useState(0);
-  const [ultimaTecla, setUltimaTecla] = useState("");
 
   const arquivoRef = useRef<HTMLInputElement>(null);
+  // Conta as escolhas de arquivo. Serve para descartar downloads que começaram antes.
+  const versaoArquivoRef = useRef(0);
 
   const ativa = playlists.find((p) => p.id === ativaId) ?? null;
   const urlLista = ativa?.url ?? "";
   const urlEpg = ativa?.epgUrl ?? "";
 
-  // Guarda as mudanças no armazenamento do navegador
+  // Índice de contagens e nomes: calculado uma vez por carregamento de lista
+  const indice = useMemo(() => criarIndice(canais), [canais]);
+
+  // Grava as playlists quando mudam
   useEffect(() => {
     gravarPlaylists(playlists);
   }, [playlists]);
 
+  // Grava qual playlist está ativa
   useEffect(() => {
     gravarAtiva(ativaId);
   }, [ativaId]);
 
-  // Baixa a lista quando o endereço muda ou quando o botão Atualizar é usado
+  // Baixa a lista quando a URL muda ou quando o usuário pede para atualizar
   useEffect(() => {
     if (!urlLista) {
       setCanais([]);
@@ -55,14 +62,17 @@ export default function App() {
     }
 
     let cancelado = false;
+    // Se o usuário abrir um arquivo enquanto este download roda, o resultado do download é ignorado
+    const versaoInicial = versaoArquivoRef.current;
     setCarregando(true);
     setErro("");
+
     baixarLista(urlLista)
       .then((lista) => {
-        if (!cancelado) setCanais(lista);
+        if (!cancelado && versaoInicial === versaoArquivoRef.current) setCanais(lista);
       })
       .catch((e) => {
-        if (!cancelado) {
+        if (!cancelado && versaoInicial === versaoArquivoRef.current) {
           setCanais([]);
           setErro(mensagemDeErro(e));
         }
@@ -70,12 +80,14 @@ export default function App() {
       .finally(() => {
         if (!cancelado) setCarregando(false);
       });
+
+    // Se a URL mudar antes do download terminar, a resposta antiga é descartada
     return () => {
-      cancelado = true; // descarta respostas de endereços antigos
+      cancelado = true;
     };
   }, [urlLista, recarga]);
 
-  // O guia (EPG) tem o seu próprio carregamento, que não trava a lista
+  // O guia (EPG) carrega em separado, para não travar a lista
   useEffect(() => {
     setEpg(null);
     setAvisoEpg("");
@@ -89,19 +101,13 @@ export default function App() {
       .catch((e) => {
         if (!cancelado) setAvisoEpg("Guia (EPG): " + mensagemDeErro(e));
       });
+
     return () => {
       cancelado = true;
     };
   }, [urlEpg, recarga]);
 
-  useEffect(() => {
-    if (!mostrarTeclas) return;
-    const registrar = (e: KeyboardEvent) =>
-      setUltimaTecla(`key=${e.key}  keyCode=${e.keyCode}`);
-    window.addEventListener("keydown", registrar);
-    return () => window.removeEventListener("keydown", registrar);
-  }, []);
-
+  // Adiciona ou atualiza uma playlist. Se não houver ativa, esta passa a ser.
   function salvarPlaylist(p: Playlist) {
     setPlaylists((lista) =>
       lista.some((x) => x.id === p.id)
@@ -111,26 +117,44 @@ export default function App() {
     setAtivaId((a) => a ?? p.id);
   }
 
+  // Remove uma playlist. Se era a ativa, escolhe a primeira que sobrar.
   function removerPlaylist(id: string) {
     const restantes = playlists.filter((p) => p.id !== id);
     setPlaylists(restantes);
     if (ativaId === id) setAtivaId(restantes[0]?.id ?? null);
   }
 
+  // Conecta a uma playlist. Se já é a ativa, baixa de novo.
   function conectarPlaylist(id: string) {
-    if (id === ativaId) setRecarga((n) => n + 1); // já conectada: baixa de novo
-    else setAtivaId(id); // outra lista: conectar já baixa
+    if (id === ativaId) setRecarga((n) => n + 1);
+    else setAtivaId(id);
   }
 
+  // Lê um arquivo M3U escolhido pelo usuário
   async function aoEscolherArquivo(e: ChangeEvent<HTMLInputElement>) {
-    const arquivo = e.target.files?.[0];
+    const input = e.target;
+    const arquivo = input.files?.[0];
+    // Limpa o campo, para escolher o mesmo arquivo outra vez
+    input.value = "";
     if (!arquivo) return;
+
+    const minha = ++versaoArquivoRef.current;
+    setCarregando(true);
+    setErro("");
+
     try {
-      setCanais(parseM3U(await arquivo.text()));
-      setErro("");
+      const texto = await arquivo.text();
+      // Pausa curta para a tela mostrar "Carregando…" antes do processamento
+      await new Promise((r) => setTimeout(r, 50));
+      const lista = parseM3U(texto);
+      if (minha === versaoArquivoRef.current) setCanais(lista);
     } catch (err) {
-      setCanais([]);
-      setErro("Não foi possível ler o arquivo: " + mensagemDeErro(err));
+      if (minha === versaoArquivoRef.current) {
+        setCanais([]);
+        setErro("Não foi possível ler o arquivo: " + mensagemDeErro(err));
+      }
+    } finally {
+      if (minha === versaoArquivoRef.current) setCarregando(false);
     }
   }
 
@@ -142,17 +166,18 @@ export default function App() {
             <img src="./icon.png" alt="" className="marca-icone" />
             <h1 className="marca-nome">CineBeco IPTV</h1>
           </div>
-
-          <button
-            className="botao botao-arquivo"
-            data-nav
-            onClick={() => arquivoRef.current?.click()}
-          >
-            Abrir arquivo
-          </button>
+          {import.meta.env.DEV && (
+            <button
+              className="botao botao-arquivo"
+              data-nav
+              onClick={() => arquivoRef.current?.click()}
+            >
+              Abrir arquivo
+            </button>
+          )}
 
           {carregando && <span className="carregando">Carregando…</span>}
-
+          {import.meta.env.DEV && (
           <input
             ref={arquivoRef}
             type="file"
@@ -160,6 +185,7 @@ export default function App() {
             onChange={aoEscolherArquivo}
             hidden
           />
+          )}
         </header>
 
         {erro && <p className="erro">{erro}</p>}
@@ -168,7 +194,7 @@ export default function App() {
         <Routes>
           <Route
             path="/"
-            element={<Menu canais={canais} totalPlaylists={playlists.length} />}
+            element={<Menu indice={indice} totalPlaylists={playlists.length} />}
           />
           <Route
             path="/playlists"
@@ -182,17 +208,13 @@ export default function App() {
               />
             }
           />
+          <Route path="/favoritos" element={<TelaFavoritos canais={canais} />} />
           <Route
-            path="/favoritos"
-            element={<TelaFavoritos canais={canais} />}
+            path="/:secao"
+            element={<Secao canais={canais} epg={epg} indice={indice} />}
           />
-          <Route path="/:secao" element={<Secao canais={canais} epg={epg} />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-
-        {mostrarTeclas && (
-          <div className="teclas">Última tecla: {ultimaTecla || "—"}</div>
-        )}
       </div>
     </HashRouter>
   );

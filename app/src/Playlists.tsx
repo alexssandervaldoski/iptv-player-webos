@@ -1,9 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { ModoPlaylist, Playlist } from "./types";
 import { useNavegacao } from "./useNavegacao";
 import { useFocoEspacial, focarPrimeiro } from "./useFocoEspacial";
-import { montarUrlXtream, montarEpgXtream, recalcular } from "./playlist";
+import {
+  montarUrlXtream,
+  montarEpgXtream,
+  recalcular,
+  hostValido,
+} from "./playlist";
 
 interface Props {
   playlists: Playlist[];
@@ -13,10 +18,12 @@ interface Props {
   onConectar: (id: string) => void;
 }
 
+// Gera um id único para a nova playlist
 function novoId(): string {
   return "pl_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 }
 
+// Playlist em branco, usada ao criar uma nova
 function vazia(): Playlist {
   return {
     id: novoId(),
@@ -38,15 +45,25 @@ export default function Playlists({
   onConectar,
 }: Props) {
   const navigate = useNavigate();
+  // Playlist em edição. Null quando a tela mostra a lista.
   const [editando, setEditando] = useState<Playlist | null>(null);
   const [erro, setErro] = useState("");
+  // Id da playlist cuja remoção aguarda confirmação
+  const [paraRemover, setParaRemover] = useState<string | null>(null);
+  const campoNomeRef = useRef<HTMLInputElement>(null);
+  const emEdicao = editando !== null;
   useFocoEspacial();
 
+  // Ao abrir ou fechar o formulário, leva o foco para o lugar certo
   useEffect(() => {
-    const t = setTimeout(focarPrimeiro, 50);
+    const t = setTimeout(() => {
+      if (emEdicao) campoNomeRef.current?.focus();
+      else focarPrimeiro();
+    }, 50);
     return () => clearTimeout(t);
-  }, []);
+  }, [emEdicao]);
 
+  // Voltar: fecha o formulário se estiver aberto; senão volta ao menu
   useNavegacao(() => {
     if (editando) {
       setEditando(null);
@@ -59,12 +76,19 @@ export default function Playlists({
 
   function abrirNova() {
     setErro("");
+    setParaRemover(null);
     setEditando(vazia());
   }
 
   function abrirEdicao(p: Playlist) {
     setErro("");
+    setParaRemover(null);
     setEditando({ ...p });
+  }
+
+  function fecharFormulario() {
+    setEditando(null);
+    setErro("");
   }
 
   function alterar(campo: keyof Playlist, valor: string) {
@@ -77,27 +101,49 @@ export default function Playlists({
     setEditando({ ...editando, modo });
   }
 
+  // Valida os campos e salva. Mostra a mensagem do primeiro problema encontrado.
   function salvar() {
     if (!editando) return;
 
     const nome = editando.nome.trim() || "Playlist";
-    const pronto = recalcular({ ...editando, nome });
+    const pronta = recalcular({ ...editando, nome });
 
-    if (!pronto.url) {
-      setErro(
-        pronto.modo === "xtream"
-          ? "Preencha o host, o usuário e a senha."
-          : "Cole o endereço completo da lista."
-      );
-      return;
+    if (pronta.modo === "xtream") {
+      if (!pronta.usuario.trim() || !pronta.senha.trim() || !pronta.host.trim()) {
+        setErro("Preencha o host, o usuário e a senha.");
+        return;
+      }
+      if (!hostValido(pronta.host)) {
+        setErro("O host precisa começar com http:// ou https://");
+        return;
+      }
+    } else {
+      if (!pronta.url.trim()) {
+        setErro("Cole o endereço completo da lista.");
+        return;
+      }
+      if (!/^https?:\/\//i.test(pronta.url.trim())) {
+        setErro("O endereço da lista precisa começar com http:// ou https://");
+        return;
+      }
     }
 
-    onSalvar(pronto);
+    onSalvar(pronta);
     setEditando(null);
     setErro("");
   }
 
-  // Prévia da URL que será gerada
+  // Primeiro clique pede confirmação; o segundo remove
+  function pedirRemocao(id: string) {
+    if (paraRemover === id) {
+      setParaRemover(null);
+      onRemover(id);
+    } else {
+      setParaRemover(id);
+    }
+  }
+
+  // Prévia do endereço que será gerado (modo Xtream)
   const previa =
     editando?.modo === "xtream"
       ? montarUrlXtream(editando.host, editando.usuario, editando.senha)
@@ -109,26 +155,22 @@ export default function Playlists({
       : "";
 
   if (editando) {
+    const existe = playlists.some((p) => p.id === editando.id);
+
     return (
       <div className="pagina">
         <div className="topo-pagina">
-          <button
-            className="botao"
-            data-nav
-            onClick={() => {
-              setEditando(null);
-              setErro("");
-            }}
-          >
+          <button className="botao" data-nav onClick={fecharFormulario}>
             ← Voltar
           </button>
-          <h2>{playlists.some((p) => p.id === editando.id) ? "Editar playlist" : "Nova playlist"}</h2>
+          <h2>{existe ? "Editar playlist" : "Nova playlist"}</h2>
         </div>
 
         <main className="form-playlist">
           <label className="campo">
             <span>Nome</span>
             <input
+              ref={campoNomeRef}
               className="entrada"
               data-nav
               placeholder="Minha lista"
@@ -259,9 +301,9 @@ export default function Playlists({
               <button
                 className="botao botao-perigo"
                 data-nav
-                onClick={() => onRemover(p.id)}
+                onClick={() => pedirRemocao(p.id)}
               >
-                Remover
+                {paraRemover === p.id ? "Confirmar?" : "Remover"}
               </button>
             </div>
           </div>

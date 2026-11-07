@@ -1,24 +1,29 @@
+/* ============================================
+   VARIÁVEIS (única fonte de cores do app)
+   ============================================ */
 :root {
-  /* Fundo no tom do logo */
-  --fundo-1: #0f172a;
-  --fundo-2: #16213a;
+  /* Fundos */
+  --fundo: #0f172a;
+  --fundo-campo: rgba(0, 0, 0, 0.3);
+  --fundo-card: rgba(255, 255, 255, 0.06);
 
   /* Cartões e bordas */
   --cartao: rgba(255, 255, 255, 0.06);
-  --borda: rgba(255, 255, 255, 0.14);
+  --realce: rgba(255, 255, 255, 0.12);
+  --borda: rgba(255, 193, 7, 0.28);
 
   /* Destaque amarelo do logo */
-  --realce: rgba(255, 255, 255, 0.18);
   --amarelo: #ffc107;
   --amarelo-claro: #ffd54f;
 
-  /* Azul da TV — usado nas fontes */
+  /* Azul da TV */
   --azul: #4da3ff;
   --azul-claro: #8ec5ff;
 
   /* Texto */
-  --texto: #8ec5ff;
-  --texto-forte: #cfe4ff;
+  --texto: #e2e8f0;
+  --texto-forte: #ffffff;
+  --texto-fraco: rgba(226, 232, 240, 0.7);
 }
 
 * {
@@ -29,7 +34,7 @@
 
 body {
   margin: 0;
-  background: var(--fundo-1);
+  background: var(--fundo);
   color: var(--texto);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
