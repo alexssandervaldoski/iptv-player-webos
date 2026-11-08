@@ -4,39 +4,32 @@ import type { Canal, Epg } from "./types";
 import { SECOES } from "./secoes";
 import Painel from "./Painel";
 import { useFavoritos } from "./favoritos";
+import { contarFavoritos } from "./indice";
+import type { Indice } from "./indice";
 
 interface Props {
   canais: Canal[];
   epg: Epg | null;
+  indice: Indice;
 }
 
-function chaveNome(nome: string): string {
-  return nome
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-export default function Secao({ canais, epg }: Props) {
+export default function Secao({ canais, epg, indice }: Props) {
   const { secao } = useParams();
   const navigate = useNavigate();
   const { favoritos } = useFavoritos();
   const atual = SECOES.find((s) => s.id === secao);
 
+  // Canais da seção atual. Só muda quando a lista ou a seção mudam.
   const doTipo = useMemo(
-    () => canais.filter((c) => c.tipo === atual?.id),
+    () => (atual ? canais.filter((c) => c.tipo === atual.id) : []),
     [canais, atual]
   );
 
-  const favoritosAqui = useMemo(() => {
-    const urls = new Set(canais.map((c) => c.url));
-    const nomes = new Set(canais.map((c) => chaveNome(c.nome)));
-    return favoritos.filter(
-      (f) => urls.has(f.url) || nomes.has(chaveNome(f.nome))
-    ).length;
-  }, [favoritos, canais]);
+  // Contagem de favoritos usando o índice pronto (sem varrer a lista de novo)
+  const favoritosAqui = useMemo(
+    () => contarFavoritos(favoritos, indice),
+    [favoritos, indice]
+  );
 
   if (!atual) return <Navigate to="/" replace />;
 
@@ -71,6 +64,7 @@ export default function Secao({ canais, epg }: Props) {
         <span className="contagem">{doTipo.length} itens</span>
       </nav>
 
+      {/* key: reinicia o Painel ao trocar de seção */}
       <Painel key={atual.id} canais={doTipo} epg={epg} />
     </div>
   );

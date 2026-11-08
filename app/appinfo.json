@@ -1,18 +1,12 @@
 {
-  "id": "com.cinebeco.iptv",
-  "version": "1.0.0",
-  "vendor": "CineBeco",
+  "id": "com.alex.cinebeco",
+  "version": "1.0.3",
+  "vendor": "Alex",
   "type": "web",
   "main": "index.html",
   "title": "CineBeco IPTV",
   "icon": "icon.png",
   "largeIcon": "largeIcon.png",
   "bgColor": "#0f172a",
-  "resolution": "1920x1080",
-  "requiredPermissions": [
-    "internet",
-    "network.query",
-    "media.audio",
-    "media.video"
-  ]
+  "requiredPermissions": ["internet", "media.operation", "media.operation.background"]
 }

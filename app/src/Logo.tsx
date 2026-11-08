@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { memo, useState } from "react";
 
 interface Props {
   src: string;
@@ -6,16 +6,28 @@ interface Props {
   tamanho?: number;
 }
 
-export default function Logo({ src, nome, tamanho = 40 }: Props) {
-  // Guardamos QUAL endereço falhou, e não um "sim/não", para o componente
-  // voltar a tentar sozinho quando receber outro endereço
-  const [falhou, setFalhou] = useState("");
-  const estilo = { width: tamanho, height: tamanho };
+// Endereços de logo que já falharam. Fica fora do componente, então
+// a informação sobrevive quando a linha é recriada (troca de grupo ou pesquisa).
+const falhas = new Set<string>();
+const MAX_FALHAS = 5000;
 
-  if (!src || falhou === src) {
+function registrarFalha(src: string) {
+  // Limite simples para não crescer sem fim
+  if (falhas.size >= MAX_FALHAS) falhas.clear();
+  falhas.add(src);
+}
+
+function Logo({ src, nome, tamanho = 40 }: Props) {
+  // Usado só para forçar uma nova renderização após a falha
+  const [, forcarRender] = useState(0);
+
+  const estilo = { width: tamanho, height: tamanho };
+  const inicial = nome.charAt(0).toUpperCase();
+
+  if (!src || falhas.has(src)) {
     return (
       <span className="logo logo-vazio" style={estilo}>
-        {nome.charAt(0).toUpperCase()}
+        {inicial}
       </span>
     );
   }
@@ -27,8 +39,15 @@ export default function Logo({ src, nome, tamanho = 40 }: Props) {
       src={src}
       alt=""
       loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
-      onError={() => setFalhou(src)}
+      onError={() => {
+        registrarFalha(src);
+        forcarRender((n) => n + 1);
+      }}
     />
   );
 }
+
+// memo: a linha só é redesenhada quando src, nome ou tamanho mudam
+export default memo(Logo);

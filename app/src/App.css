@@ -1,42 +1,13 @@
 /* ============================================
-   VARIÁVEIS E BASE
-   ============================================ */
-
-:root {
-  --fundo: #0f172a;
-  --cartao: rgba(255, 255, 255, 0.06);
-  --realce: rgba(255, 255, 255, 0.12);
-  --borda: rgba(255, 193, 7, 0.28);
-  --amarelo: #ffc107;
-  --amarelo-claro: #ffd54f;
-  --azul: #4da3ff;
-  --azul-claro: #8ec5ff;
-  --texto: #e2e8f0;
-  --texto-forte: #ffffff;
-}
-
-* {
-  box-sizing: border-box;
-}
-
-body {
-  margin: 0;
-  background: var(--fundo);
-  color: var(--texto);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-}
-
-/* ============================================
    ESTRUTURA GERAL
+   As variáveis de cor ficam no index.css.
    ============================================ */
-
 .app {
   height: 100vh;
   padding: 20px 32px;
   display: flex;
   flex-direction: column;
   gap: 16px;
-  box-sizing: border-box;
   overflow: hidden;
   background: var(--fundo);
 }
@@ -44,7 +15,6 @@ body {
 .barra {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 16px;
   flex-shrink: 0;
 }
@@ -79,10 +49,16 @@ body {
   flex-shrink: 0;
 }
 
+.carregando {
+  font-size: 0.85rem;
+  opacity: 0.7;
+  margin-left: 0.75rem;
+}
+
 .contagem {
   margin-left: auto;
-  opacity: 0.8;
-  color: rgba(142, 197, 255, 0.7);
+  color: var(--texto-fraco);
+  font-size: 0.9rem;
 }
 
 .pagina {
@@ -107,10 +83,49 @@ h3 {
   margin: 0;
 }
 
+.vazio {
+  padding: 20px;
+  opacity: 0.7;
+}
+
+.erro {
+  padding: 12px 16px;
+  background: rgba(255, 90, 120, 0.3);
+  border-radius: 12px;
+  flex-shrink: 0;
+}
+
+.erro-player {
+  padding: 10px 14px;
+  background: rgba(255, 90, 120, 0.25);
+  border-radius: 10px;
+  font-size: 0.85rem;
+  margin: 0;
+}
+
+.aviso-limite {
+  font-size: 0.85rem;
+  color: var(--texto-fraco);
+  flex-shrink: 0;
+}
+
+/* ============================================
+   FOCO VISÍVEL (ESSENCIAL NA TV)
+   Um único estilo de foco para todos os elementos.
+   ============================================ */
+.botao:focus,
+.item:focus,
+.card-menu:focus,
+.aba:focus,
+.busca:focus,
+.entrada:focus {
+  outline: 3px solid var(--amarelo);
+  outline-offset: 2px;
+}
+
 /* ============================================
    BOTÕES
    ============================================ */
-
 .botao {
   padding: 10px 18px;
   background: var(--cartao);
@@ -119,14 +134,11 @@ h3 {
   color: inherit;
   font: inherit;
   cursor: pointer;
-  transition: background 0.15s, box-shadow 0.15s;
+  transition: background 0.15s;
 }
 
-.botao:hover,
-.botao:focus {
+.botao:hover {
   background: var(--realce);
-  box-shadow: 0 0 0 3px #ffffff;
-  outline: none;
 }
 
 .botao.ativo {
@@ -141,55 +153,57 @@ h3 {
   cursor: default;
 }
 
-.erro {
-  padding: 12px 16px;
-  background: rgba(255, 90, 120, 0.3);
-  border-radius: 12px;
+.botao-principal {
+  background: var(--azul);
+  border-color: var(--azul);
+  color: #0b1220;
+  font-weight: 600;
+}
+
+.botao-perigo {
+  border-color: rgba(255, 90, 120, 0.5);
+  color: #ff8fa3;
+}
+
+.botao-favorito {
   flex-shrink: 0;
+  white-space: nowrap;
 }
 
-.vazio {
-  padding: 20px;
-  opacity: 0.7;
+.botao-favorito.ativo {
+  background: rgba(255, 193, 7, 0.22);
+  border-color: var(--amarelo);
+  color: var(--amarelo-claro);
 }
 
-.teclas {
-  position: fixed;
-  right: 16px;
-  bottom: 16px;
-  padding: 8px 14px;
-  background: rgba(0, 0, 0, 0.7);
-  border-radius: 10px;
-  font-family: monospace;
+.botao-play {
+  flex-shrink: 0;
+  padding: 10px 14px;
+  font-size: 1rem;
+  white-space: nowrap;
 }
 
 /* ============================================
    CAMPO DE BUSCA
    ============================================ */
-
 .busca {
   padding: 14px 16px;
   background: var(--cartao);
   border: 1px solid var(--borda);
   border-radius: 12px;
-  color: #ffffff;
+  color: var(--texto-forte);
   font-size: 1rem;
   outline: none;
   flex-shrink: 0;
 }
 
 .busca::placeholder {
-  color: rgba(255, 255, 255, 0.6);
-}
-
-.busca:focus {
-  box-shadow: 0 0 0 3px #ffffff;
+  color: var(--texto-fraco);
 }
 
 /* ============================================
-   MENU PRINCIPAL — 5 CARDS
+   MENU PRINCIPAL (5 CARDS)
    ============================================ */
-
 .menu {
   flex: 1;
   min-height: 0;
@@ -203,11 +217,21 @@ h3 {
   gap: 20px;
 }
 
-.card-aovivo { grid-area: aovivo; }
-.card-filmes { grid-area: filmes; }
-.card-series { grid-area: series; }
-.card-favoritos { grid-area: favoritos; }
-.card-playlists { grid-area: playlists; }
+.card-aovivo {
+  grid-area: aovivo;
+}
+.card-filmes {
+  grid-area: filmes;
+}
+.card-series {
+  grid-area: series;
+}
+.card-favoritos {
+  grid-area: favoritos;
+}
+.card-playlists {
+  grid-area: playlists;
+}
 
 .card-menu {
   display: flex;
@@ -222,15 +246,16 @@ h3 {
   color: inherit;
   font: inherit;
   cursor: pointer;
-  transition: transform 0.15s, box-shadow 0.15s, background 0.15s;
+  transition: background 0.15s, transform 0.15s;
 }
 
-.card-menu:hover,
+.card-menu:hover {
+  background: var(--realce);
+}
+
 .card-menu:focus {
   transform: scale(1.03);
   background: var(--realce);
-  box-shadow: 0 0 0 4px #ffffff;
-  outline: none;
 }
 
 .card-menu .icone {
@@ -256,7 +281,6 @@ h3 {
 /* ============================================
    BARRA DE ABAS DA SEÇÃO
    ============================================ */
-
 .barra-secao {
   display: flex;
   align-items: center;
@@ -278,14 +302,11 @@ h3 {
   text-decoration: none;
   text-transform: uppercase;
   font-size: 0.9rem;
-  transition: background 0.15s, box-shadow 0.15s;
+  transition: background 0.15s;
 }
 
-.aba:hover,
-.aba:focus {
+.aba:hover {
   background: var(--realce);
-  box-shadow: 0 0 0 3px #ffffff;
-  outline: none;
 }
 
 .aba.ativa {
@@ -299,7 +320,6 @@ h3 {
 /* ============================================
    LAYOUT DE 3 COLUNAS
    ============================================ */
-
 .painel-tres {
   display: grid;
   grid-template-columns: 440px minmax(380px, 2fr) minmax(0, 1fr);
@@ -314,6 +334,10 @@ h3 {
   min-width: 0;
 }
 
+.painel-favoritos {
+  grid-template-columns: 420px minmax(0, 1fr);
+}
+
 .coluna {
   display: flex;
   flex-direction: column;
@@ -326,17 +350,6 @@ h3 {
 .coluna-canais {
   border-right: 1px solid rgba(255, 255, 255, 0.08);
   padding-right: 12px;
-}
-
-.coluna .lista {
-  flex: 1;
-  overflow-y: auto;
-  margin: 0;
-  padding: 4px;
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
 }
 
 .coluna-player {
@@ -358,14 +371,14 @@ h3 {
 }
 
 /* ============================================
-   ITENS DE LISTA
+   LISTAS E ITENS
    ============================================ */
-
 .lista {
   list-style: none;
   display: flex;
   flex-direction: column;
   gap: 10px;
+  flex: 1;
   overflow-y: auto;
   padding: 4px;
   margin: 0;
@@ -385,13 +398,11 @@ h3 {
   font: inherit;
   text-align: left;
   cursor: pointer;
-  transition: background 0.15s, box-shadow 0.15s;
+  transition: background 0.15s;
 }
 
 .item:hover {
   background: var(--realce);
-  box-shadow: 0 0 0 3px #ffffff;
-  outline: none;
 }
 
 .item.ativo {
@@ -436,17 +447,37 @@ h3 {
   flex-shrink: 0;
 }
 
-.aviso-limite {
-  font-size: 0.85rem;
-  opacity: 0.7;
-  color: rgba(142, 197, 255, 0.7);
-  flex-shrink: 0;
+.estrela {
+  color: var(--amarelo);
+}
+
+/* Grupos fixados no topo da primeira coluna */
+.item-fixo {
+  border-color: rgba(77, 163, 255, 0.45);
+}
+
+.item-fixo span:first-child {
+  color: var(--azul-claro);
+  font-weight: 600;
+}
+
+.item-favoritos {
+  border-color: rgba(255, 193, 7, 0.45);
+}
+
+.item-favoritos span:first-child {
+  color: var(--amarelo-claro);
+  font-weight: bold;
+}
+
+.item-favoritos.ativo {
+  background: rgba(255, 193, 7, 0.22);
+  border-color: var(--amarelo);
 }
 
 /* ============================================
    LOGOS
    ============================================ */
-
 .logo {
   flex-shrink: 0;
   object-fit: contain;
@@ -462,9 +493,107 @@ h3 {
 }
 
 /* ============================================
+   MODOS DE VISUALIZAÇÃO DA LISTA
+   ============================================ */
+/* Ícones pequenos: grade densa */
+.lista.modo-pequeno {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 10px;
+  align-content: start;
+}
+
+.lista.modo-pequeno .item {
+  flex-direction: column;
+  justify-content: flex-start;
+  text-align: center;
+  padding: 12px 8px;
+  gap: 8px;
+  height: 100%;
+}
+
+.lista.modo-pequeno .logo {
+  width: 48px;
+  height: 48px;
+}
+
+.lista.modo-pequeno .nome-item {
+  align-items: center;
+  width: 100%;
+}
+
+.lista.modo-pequeno .nome-item > span:first-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  font-size: 0.8rem;
+  line-height: 1.25;
+}
+
+.lista.modo-pequeno .epg-linha,
+.lista.modo-pequeno .selo {
+  display: none;
+}
+
+/* Ícones médios: grade mais espaçada */
+.lista.modo-medio {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 12px;
+  align-content: start;
+}
+
+.lista.modo-medio .item {
+  flex-direction: column;
+  justify-content: flex-start;
+  text-align: center;
+  padding: 16px 10px;
+  gap: 10px;
+  height: 100%;
+}
+
+.lista.modo-medio .logo {
+  width: 80px;
+  height: 80px;
+}
+
+.lista.modo-medio .nome-item {
+  align-items: center;
+  width: 100%;
+}
+
+.lista.modo-medio .nome-item > span:first-child {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  white-space: normal;
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+
+.lista.modo-medio .epg-linha {
+  display: none;
+}
+
+.lista.modo-medio .selo {
+  font-size: 0.7rem;
+  padding: 2px 8px;
+}
+
+/* Em grade, o aviso de lista vazia ocupa a linha inteira */
+.lista.modo-pequeno .vazio,
+.lista.modo-medio .vazio {
+  grid-column: 1 / -1;
+}
+
+/* ============================================
    COLUNA DO PLAYER
    ============================================ */
-
 .painel {
   display: flex;
   flex-direction: column;
@@ -478,6 +607,11 @@ h3 {
   background: #000000;
   border-radius: 16px;
   display: block;
+}
+
+.area-video {
+  position: relative;
+  width: 100%;
 }
 
 .titulo-canal {
@@ -551,148 +685,6 @@ h3 {
   background: var(--amarelo);
 }
 
-/* ============================================
-   FAVORITOS
-   ============================================ */
-
-.botao-favorito {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.botao-favorito.ativo {
-  background: rgba(255, 193, 7, 0.22);
-  border-color: var(--amarelo);
-  color: var(--amarelo-claro);
-}
-
-.estrela {
-  color: var(--amarelo);
-}
-
-.item-favoritos {
-  border-color: rgba(255, 193, 7, 0.45);
-}
-
-.item-favoritos span:first-child {
-  color: var(--amarelo-claro);
-  font-weight: bold;
-}
-
-.item-favoritos.ativo {
-  background: rgba(255, 193, 7, 0.22);
-  border-color: var(--amarelo);
-}
-
-.painel-favoritos {
-  grid-template-columns: 420px minmax(0, 1fr);
-}
-
-/* ============================================
-   OVERLAY DE TROCA DE CANAL
-   ============================================ */
-
-.area-video {
-  position: relative;
-  width: 100%;
-}
-
-.overlay-canal {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding: 24px;
-  background: rgba(15, 23, 42, 0.88);
-  border-radius: 16px;
-  backdrop-filter: blur(6px);
-}
-
-.overlay-topo {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.overlay-rotulo {
-  font-size: 0.75rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: rgba(142, 197, 255, 0.7);
-}
-
-.overlay-canal-atual {
-  font-size: 1.1rem;
-  color: var(--texto-forte);
-}
-
-.overlay-destino {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  padding: 24px;
-  border: 3px solid var(--amarelo);
-  border-radius: 16px;
-  background: rgba(255, 193, 7, 0.12);
-  box-shadow: 0 0 0 4px rgba(255, 193, 7, 0.25);
-}
-
-.overlay-nome {
-  font-size: 2rem;
-  color: var(--amarelo-claro);
-  text-align: center;
-}
-
-.overlay-grupo {
-  font-size: 0.95rem;
-  color: var(--azul);
-}
-
-.overlay-posicao {
-  font-size: 0.8rem;
-  opacity: 0.7;
-}
-
-.overlay-rodape {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  font-size: 0.8rem;
-  color: rgba(142, 197, 255, 0.8);
-}
-
-.overlay-timer {
-  flex: 1;
-  height: 4px;
-  background: rgba(255, 255, 255, 0.15);
-  border-radius: 999px;
-  overflow: hidden;
-}
-
-.overlay-timer > div {
-  height: 100%;
-  background: var(--amarelo);
-  transition: width 1s linear;
-}
-
-.overlay-segundos {
-  min-width: 28px;
-  text-align: right;
-  color: var(--amarelo-claro);
-}
-
-/* ============================================
-   BOTÃO PLAY E ESTADO VAZIO
-   ============================================ */
-
-.botao-play {
-  flex-shrink: 0;
-  padding: 10px 14px;
-  font-size: 1rem;
-}
-
 .player-vazio {
   flex: 1;
   display: flex;
@@ -727,111 +719,64 @@ h3 {
 }
 
 /* ============================================
-   TELA DE PLAYLISTS
+   OVERLAY DE TROCA DE CANAL (PageUp/PageDown)
    ============================================ */
-
-.tela-playlists {
-  flex: 1;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 1fr 420px;
-  gap: 20px;
-}
-
-.item-playlist {
+.overlay-canal {
+  position: absolute;
+  inset: 0;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 14px 16px;
-  background: var(--cartao);
-  border: 1px solid var(--borda);
-  border-radius: 12px;
-}
-
-.item-playlist .dados {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.item-playlist small {
-  opacity: 0.7;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.acoes {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-}
-
-.form-playlist {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  align-self: start;
-  padding: 20px;
-  background: var(--cartao);
-  border: 1px solid var(--borda);
+  justify-content: center;
+  padding: 24px;
+  background: rgba(15, 23, 42, 0.92);
   border-radius: 16px;
 }
 
-.campo {
+.overlay-conteudo {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
 }
 
-.campo label {
-  font-size: 0.85rem;
+.overlay-rotulo {
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--texto-fraco);
+}
+
+.overlay-destino {
+  font-size: 1.6rem;
+  color: var(--amarelo-claro);
+  padding: 16px 28px;
+  border: 3px solid var(--amarelo);
+  border-radius: 16px;
+  background: rgba(255, 193, 7, 0.12);
+}
+
+.overlay-posicao {
+  font-size: 0.8rem;
+  opacity: 0.7;
+}
+
+.overlay-contagem {
+  font-size: 0.95rem;
   color: var(--azul-claro);
 }
 
-.campo input {
-  padding: 12px 14px;
-  background: rgba(0, 0, 0, 0.3);
-  border: 1px solid var(--borda);
-  border-radius: 10px;
-  color: #ffffff;
-  font: inherit;
-  outline: none;
-}
-
-.campo input:focus {
-  box-shadow: 0 0 0 3px #ffffff;
-}
-
-.dica-form {
-  font-size: 0.8rem;
-  opacity: 0.75;
-  color: rgba(142, 197, 255, 0.7);
+.overlay-botoes {
+  display: flex;
+  gap: 12px;
+  margin-top: 8px;
 }
 
 /* ============================================
-   FOCO VISÍVEL — ESSENCIAL NA TV
+   MODO IMERSIVO E TELA CHEIA
    ============================================ */
-
-.item:focus,
-.botao:focus,
-.categoria:focus,
-.aba:focus,
-.card-menu:focus,
-.busca:focus {
-  outline: 3px solid var(--amarelo);
-  outline-offset: 2px;
-  box-shadow: 0 0 0 3px rgba(255, 193, 7, 0.35);
-}
-
-/* ============================================
-   TELA CHEIA E MODO IMERSIVO
-   ============================================ */
-
-/* Fullscreen nativo */
+/* Tela cheia nativa do vídeo */
 .video:fullscreen {
   width: 100vw;
   height: 100vh;
@@ -900,225 +845,71 @@ h3 {
   color: var(--amarelo-claro);
 }
 
-.botao-play {
-  flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.erro-player {
-  padding: 10px 14px;
-  background: rgba(255, 90, 120, 0.25);
-  border-radius: 10px;
-  font-size: 0.85rem;
-  margin: 0;
-}
-
-/* Grupo fixado no topo da primeira coluna */
-.item-fixo {
-  border-color: rgba(77, 163, 255, 0.45);
-}
-
-.item-fixo span:first-child {
-  color: var(--azul-claro);
-  font-weight: 600;
-}
-
 /* ============================================
-   MODOS DE VISUALIZAÇÃO DA LISTA DE CANAIS
+   PLAYLISTS: LISTA
    ============================================ */
-
-/* Ícones pequenos — grade densa */
-.lista.modo-pequeno {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
-  gap: 10px;
-  align-content: start;
-}
-
-.lista.modo-pequeno .item {
+.lista-playlists {
+  display: flex;
   flex-direction: column;
-  justify-content: flex-start;
-  text-align: center;
-  padding: 12px 8px;
-  gap: 8px;
-  height: 100%;
-}
-
-.lista.modo-pequeno .logo {
-  width: 48px;
-  height: 48px;
-}
-
-.lista.modo-pequeno .nome-item {
-  align-items: center;
-  width: 100%;
-}
-
-.lista.modo-pequeno .nome-item > span:first-child {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  white-space: normal;
-  font-size: 0.8rem;
-  line-height: 1.25;
-}
-
-.lista.modo-pequeno .epg-linha,
-.lista.modo-pequeno .selo {
-  display: none;
-}
-
-/* Ícones médios — grade mais espaçada */
-.lista.modo-medio {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 12px;
-  align-content: start;
+  padding: 8px 0 24px;
 }
 
-.lista.modo-medio .item {
-  flex-direction: column;
-  justify-content: flex-start;
-  text-align: center;
-  padding: 16px 10px;
-  gap: 10px;
-  height: 100%;
-}
-
-.lista.modo-medio .logo {
-  width: 80px;
-  height: 80px;
-}
-
-.lista.modo-medio .nome-item {
-  align-items: center;
-  width: 100%;
-}
-
-.lista.modo-medio .nome-item > span:first-child {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  white-space: normal;
-  font-size: 0.85rem;
-  line-height: 1.3;
-}
-
-.lista.modo-medio .epg-linha {
-  display: none;
-}
-
-.lista.modo-medio .selo {
-  font-size: 0.7rem;
-  padding: 2px 8px;
-}
-
-/* Em grade, o item vazio ocupa a linha inteira */
-.lista.modo-pequeno .vazio,
-.lista.modo-medio .vazio {
-  grid-column: 1 / -1;
-}
-
-/* Grupo fixado no topo da primeira coluna */
-.item-fixo {
-  border-color: rgba(77, 163, 255, 0.45);
-}
-
-.item-fixo span:first-child {
-  color: var(--azul-claro);
-  font-weight: 600;
-}
-
-/* Tela cheia nativa */
-.video:fullscreen {
-  width: 100vw;
-  height: 100vh;
-  aspect-ratio: auto;
-  border-radius: 0;
-  background: #000000;
-  object-fit: contain;
-}
-
-.video:-webkit-full-screen {
-  width: 100vw;
-  height: 100vh;
-  border-radius: 0;
-  background: #000000;
-  object-fit: contain;
-}
-
-/* Modo imersivo por CSS */
-.modo-imersivo {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
+.card-playlist {
   display: flex;
   align-items: center;
-  justify-content: center;
-  background: #000000;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 20px;
+  border-radius: 12px;
+  background: var(--fundo-card);
+  border: 1px solid var(--borda);
 }
 
-.modo-imersivo .video {
-  width: 100%;
-  height: 100%;
-  aspect-ratio: auto;
-  border-radius: 0;
-  object-fit: contain;
+.card-playlist.ativa {
+  border-color: var(--azul);
+  box-shadow: 0 0 0 1px rgba(77, 163, 255, 0.35);
 }
 
-.imersivo-info {
-  position: absolute;
-  top: 24px;
-  left: 32px;
+.card-playlist-info {
   display: flex;
   flex-direction: column;
   gap: 4px;
-  padding: 12px 20px;
-  background: rgba(15, 23, 42, 0.75);
-  border-radius: 12px;
-  pointer-events: none;
+  min-width: 0;
 }
 
-.imersivo-info strong {
-  font-size: 1.2rem;
+.card-playlist-info strong {
   color: var(--texto-forte);
+  font-size: 1.05rem;
 }
 
-.imersivo-info span {
-  font-size: 0.85rem;
+.card-playlist-info small {
+  color: var(--texto-fraco);
+  font-size: 0.8rem;
+  word-break: break-all;
+}
+
+.selo-ativa {
+  align-self: flex-start;
+  margin-top: 4px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(77, 163, 255, 0.18);
   color: var(--azul);
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
 }
 
-.imersivo-sair {
-  position: absolute;
-  top: 24px;
-  right: 32px;
-  background: rgba(15, 23, 42, 0.85);
-  border-color: var(--amarelo);
-  color: var(--amarelo-claro);
-}
-
-.botao-play {
+.card-playlist-acoes {
+  display: flex;
+  gap: 8px;
   flex-shrink: 0;
-  white-space: nowrap;
-}
-
-.erro-player {
-  padding: 10px 14px;
-  background: rgba(255, 90, 120, 0.25);
-  border-radius: 10px;
-  font-size: 0.85rem;
-  margin: 0;
 }
 
 /* ============================================
-   FORMULÁRIO DE PLAYLIST
+   PLAYLISTS: FORMULÁRIO
    ============================================ */
-
 .form-playlist {
   display: flex;
   flex-direction: column;
@@ -1188,83 +979,7 @@ h3 {
 .acoes {
   display: flex;
   gap: 10px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
   padding-top: 8px;
-}
-
-.botao-principal {
-  background: var(--azul);
-  border-color: var(--azul);
-  color: #0b1220;
-  font-weight: 600;
-}
-
-.botao-perigo {
-  border-color: rgba(255, 90, 120, 0.5);
-  color: #ff8fa3;
-}
-
-/* Lista de playlists */
-.lista-playlists {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-  padding: 8px 0 24px;
-}
-
-.card-playlist {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 16px 20px;
-  border-radius: 12px;
-  background: var(--fundo-card);
-  border: 1px solid var(--borda);
-}
-
-.card-playlist.ativa {
-  border-color: var(--azul);
-  box-shadow: 0 0 0 1px rgba(77, 163, 255, 0.35);
-}
-
-.card-playlist-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.card-playlist-info strong {
-  color: var(--texto-forte);
-  font-size: 1.05rem;
-}
-
-.card-playlist-info small {
-  color: var(--texto-fraco);
-  font-size: 0.8rem;
-  word-break: break-all;
-}
-
-.selo-ativa {
-  align-self: flex-start;
-  margin-top: 4px;
-  padding: 2px 10px;
-  border-radius: 999px;
-  background: rgba(77, 163, 255, 0.18);
-  color: var(--azul);
-  font-size: 0.7rem;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.card-playlist-acoes {
-  display: flex;
-  gap: 8px;
-  flex-shrink: 0;
-}
-
-.carregando {
-  font-size: 0.85rem;
-  opacity: 0.7;
-  margin-left: 0.75rem;
 }

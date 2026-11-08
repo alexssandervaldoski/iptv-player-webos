@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Canal, Entrada, Epg } from "./types";
 import Player from "./Player";
 import Logo from "./Logo";
 import OverlayCanal from "./OverlayCanal";
 import { useNavegacao } from "./useNavegacao";
-import { useFocoEspacial, focarPrimeiro } from "./useFocoEspacial";
+import { useFocoEspacial } from "./useFocoEspacial";
 import { agruparVariantes } from "./agrupar";
 import { epgIdDe, programaAgora } from "./epg";
 import { qualidade } from "./texto";
@@ -13,12 +13,12 @@ import { useFavoritos } from "./favoritos";
 
 const LIMITE = 300;
 const SEGUNDOS_TROCA = 5;
-
-// Grupos que ficam no topo da primeira coluna, nesta ordem.
+// Grupos que ficam no topo da primeira coluna, nesta ordem
 const GRUPOS_FIXOS = ["suporte", "suporte base", "suporte tecnico"];
+// Comparador criado uma vez (mais rápido que localeCompare em listas grandes)
+const comparar = new Intl.Collator("pt-BR", { sensitivity: "base", numeric: true }).compare;
 
 type Modo = "lista" | "pequeno" | "medio";
-
 const ROTULO_MODO: Record<Modo, string> = {
   lista: "Lista",
   pequeno: "Ícones pequenos",
@@ -39,6 +39,49 @@ function pesoFixo(nome: string): number {
   return GRUPOS_FIXOS.findIndex((f) => n === f || n.startsWith(f));
 }
 
+interface LinhaProps {
+  e: Entrada;
+  ativo: boolean;
+  favorito: boolean;
+  tituloAgora?: string;
+  onEscolher: (e: Entrada) => void;
+}
+
+// Uma linha da lista. Com memo, só é redesenhada quando os próprios dados mudam.
+const LinhaCanal = memo(function LinhaCanal({
+  e,
+  ativo,
+  favorito,
+  tituloAgora,
+  onEscolher,
+}: LinhaProps) {
+  return (
+    <li>
+      <button
+        id={"canal-" + e.id}
+        className={"item" + (ativo ? " ativo" : "")}
+        data-nav
+        onClick={() => onEscolher(e)}
+        title={e.nome}
+      >
+        <Logo src={e.logo} nome={e.nome} />
+        <span className="nome-item">
+          <span>
+            {favorito && <span className="estrela">★ </span>}
+            {e.nome}
+          </span>
+          {tituloAgora && <small className="epg-linha">▶ {tituloAgora}</small>}
+        </span>
+        {e.variantes.length > 1 && (
+          <span className="selo">
+            {e.variantes.map((v) => qualidade(v.nome) || "?").join(" · ")}
+          </span>
+        )}
+      </button>
+    </li>
+  );
+});
+
 interface Props {
   canais: Canal[];
   epg: Epg | null;
@@ -48,7 +91,6 @@ export default function Painel({ canais, epg }: Props) {
   const navigate = useNavigate();
   const { favoritos, alternar } = useFavoritos();
   useFocoEspacial();
-
   const [grupo, setGrupo] = useState("Todos");
   const [soFavoritos, setSoFavoritos] = useState(false);
   const [busca, setBusca] = useState("");
@@ -58,86 +100,71 @@ export default function Painel({ canais, epg }: Props) {
   const [atual, setAtual] = useState<Entrada | null>(null);
   const [varianteId, setVarianteId] = useState<number | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
-
   const [pendente, setPendente] = useState<Entrada | null>(null);
   const [segundos, setSegundos] = useState(SEGUNDOS_TROCA);
   const [imersivo, setImersivo] = useState(false);
-
   const videoRef = useRef<HTMLVideoElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
+
+  // Valores "adiados": a navegação responde na hora e o filtro vem depois
+  const buscaAdiada = useDeferredValue(busca);
+  const grupoAdiado = useDeferredValue(grupo);
 
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
 
+  // Foco inicial: o grupo ativo na coluna da esquerda (não o botão "← Menu")
   useEffect(() => {
-    const t = setTimeout(focarPrimeiro, 50);
+    const t = setTimeout(() => {
+      const alvo =
+        document.querySelector<HTMLElement>(".coluna-grupos .item.ativo") ??
+        document.querySelector<HTMLElement>(".coluna-grupos [data-nav]");
+      alvo?.focus({ preventScroll: true });
+    }, 50);
     return () => clearTimeout(t);
   }, []);
 
-  const urlsFavoritas = useMemo(
-    () => new Set(favoritos.map((f) => f.url)),
-    [favoritos]
+  const urlsFavoritas = useMemo(() => new Set(favoritos.map((f) => f.url)), [favoritos]);
+
+  // Só agrupa os canais. Não depende dos favoritos.
+  const entradas = useMemo(() => agruparVariantes(canais, agrupar), [canais, agrupar]);
+
+  const ehFavorito = useCallback(
+    (e: Entrada) => e.variantes.some((v) => urlsFavoritas.has(v.url)),
+    [urlsFavoritas]
   );
 
-  const entradas = useMemo(() => {
-    const base = agruparVariantes(canais, agrupar);
-    return base.map((e) => ({
-      ...e,
-      favorito: e.variantes.some((v) => urlsFavoritas.has(v.url)),
-    }));
-  }, [canais, agrupar, urlsFavoritas]);
-
-  const ordenadas = useMemo(
-    () =>
-      ordenar
-        ? [...entradas].sort((a, b) =>
-            a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base", numeric: true })
-          )
-        : entradas,
-    [entradas, ordenar]
+  const totalFavoritos = useMemo(
+    () => entradas.reduce((n, e) => n + (ehFavorito(e) ? 1 : 0), 0),
+    [entradas, ehFavorito]
   );
 
   const idEpg = useMemo(() => {
-  const mapa = new Map<number, string>();
-  if (!epg) return mapa;
-
-  // Índice dos canais completos por id
-  const porId = new Map(canais.map((c) => [c.id, c]));
-
-  for (const e of entradas) {
-    // Reconstrói os Canal[] a partir dos ids das variantes
+    const mapa = new Map<number, string>();
+    if (!epg) return mapa;
+    const porId = new Map(canais.map((c) => [c.id, c]));
+    for (const e of entradas) {
       const completos = e.variantes
         .map((v) => porId.get(v.id))
         .filter((c): c is Canal => Boolean(c));
-
       const id = epgIdDe(completos, epg);
       if (id) mapa.set(e.id, id);
     }
-
     return mapa;
   }, [entradas, canais, epg]);
 
-  function programasDa(e: Entrada) {
-    const id = idEpg.get(e.id);
-    const lista = id ? epg?.porId.get(id) : undefined;
-    return lista ?? [];
-  }
-
-  // Grupos com os fixos no topo, mantendo a ordem original dos demais
+  // Grupos com os fixos no topo, mantendo a ordem dos demais
   const grupos = useMemo(() => {
     const contagem = new Map<string, number>();
     for (const e of entradas) {
       contagem.set(e.grupo, (contagem.get(e.grupo) ?? 0) + 1);
     }
-
     const lista = [...contagem] as [string, number][];
-
     return lista.sort((a, b) => {
       const pa = pesoFixo(a[0]);
       const pb = pesoFixo(b[0]);
-
       if (pa !== -1 && pb !== -1) return pa - pb;
       if (pa !== -1) return -1;
       if (pb !== -1) return 1;
@@ -145,35 +172,51 @@ export default function Painel({ canais, epg }: Props) {
     });
   }, [entradas]);
 
-  const totalFavoritos = useMemo(
-    () => entradas.filter((e) => e.favorito).length,
-    [entradas]
-  );
-
   const grupoAtual = grupos.some(([nome]) => nome === grupo) ? grupo : "Todos";
+  const grupoFiltro = grupos.some(([nome]) => nome === grupoAdiado) ? grupoAdiado : "Todos";
 
-  const filtrados = useMemo(
-    () =>
-      ordenadas.filter(
-        (e) =>
-          (soFavoritos
-            ? e.favorito
-            : grupoAtual === "Todos" || e.grupo === grupoAtual) &&
-          e.nome.toLowerCase().includes(busca.toLowerCase())
-      ),
-    [ordenadas, grupoAtual, busca, soFavoritos]
-  );
-  const visiveis = filtrados.slice(0, LIMITE);
+  // Os favoritos só entram na dependência quando a aba "Favoritos" está ativa.
+  // Assim, marcar um favorito fora dela não refaz o filtro inteiro.
+  const dependenciaFavoritos = soFavoritos ? urlsFavoritas : null;
+
+  // Filtra primeiro e ordena só o resultado (ordenar tudo antes custa mais)
+  const filtrados = useMemo(() => {
+    const termo = buscaAdiada.toLowerCase();
+    let r = entradas.filter(
+      (e) =>
+        (soFavoritos
+          ? e.variantes.some((v) => urlsFavoritas.has(v.url))
+          : grupoFiltro === "Todos" || e.grupo === grupoFiltro) &&
+        e.nome.toLowerCase().includes(termo)
+    );
+    if (ordenar) r = [...r].sort((a, b) => comparar(a.nome, b.nome));
+    return r;
+    // dependenciaFavoritos substitui urlsFavoritas: só muda quando a aba de favoritos está ativa
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entradas, grupoFiltro, buscaAdiada, soFavoritos, ordenar, dependenciaFavoritos]);
+
+  const visiveis = useMemo(() => filtrados.slice(0, LIMITE), [filtrados]);
+
+  // Títulos "agora no ar" calculados só para as linhas visíveis
+  const titulosAgora = useMemo(() => {
+    const mapa = new Map<number, string | undefined>();
+    for (const e of visiveis) {
+      const id = idEpg.get(e.id);
+      const lista = id ? epg?.porId.get(id) ?? [] : [];
+      mapa.set(e.id, programaAgora(lista, agora).atual?.titulo);
+    }
+    return mapa;
+  }, [visiveis, idEpg, epg, agora]);
 
   const variante = atual
     ? (atual.variantes.find((v) => v.id === varianteId) ?? atual.variantes[0])
     : null;
 
-  function escolher(e: Entrada) {
+  const escolher = useCallback((e: Entrada) => {
     setAtual(e);
     setVarianteId(null);
     setPendente(null);
-  }
+  }, []);
 
   function alternarAgrupar() {
     setAgrupar((a) => !a);
@@ -188,7 +231,6 @@ export default function Painel({ canais, epg }: Props) {
 
   const abrirTelaCheia = useCallback(async () => {
     const alvo = videoRef.current ?? areaRef.current;
-
     try {
       if (alvo) {
         if (alvo.requestFullscreen) {
@@ -206,7 +248,6 @@ export default function Painel({ canais, epg }: Props) {
     } catch {
       setImersivo(true);
     }
-
     videoRef.current?.play?.().catch(() => {});
   }, []);
 
@@ -242,7 +283,7 @@ export default function Painel({ canais, epg }: Props) {
     }
     const t = setTimeout(() => setSegundos((s) => s - 1), 1000);
     return () => clearTimeout(t);
-  }, [pendente, segundos]);
+  }, [pendente, segundos, escolher]);
 
   // Leva o foco de volta ao canal que está tocando
   const voltarAoPlayer = useCallback(() => {
@@ -278,7 +319,6 @@ export default function Painel({ canais, epg }: Props) {
       const voltar = e.key === "PageDown" || e.keyCode === 428;
       if (!avancar && !voltar) return;
       if (!atual && !pendente) return;
-
       e.preventDefault();
       navegarCanal(avancar ? 1 : -1);
     }
@@ -299,6 +339,13 @@ export default function Painel({ canais, epg }: Props) {
   const indicePendente = pendente
     ? filtrados.findIndex((x) => x.id === pendente.id)
     : -1;
+
+  // Lista os programas do canal (usado no bloco "Agora:")
+  function programasDa(e: Entrada) {
+    const id = idEpg.get(e.id);
+    const lista = id ? epg?.porId.get(id) : undefined;
+    return lista ?? [];
+  }
 
   if (imersivo && atual && variante) {
     return (
@@ -330,12 +377,9 @@ export default function Painel({ canais, epg }: Props) {
               <span>{totalFavoritos}</span>
             </button>
           </li>
-
           <li>
             <button
-              className={
-                "item" + (!soFavoritos && grupoAtual === "Todos" ? " ativo" : "")
-              }
+              className={"item" + (!soFavoritos && grupoAtual === "Todos" ? " ativo" : "")}
               data-nav
               onFocus={() => {
                 setSoFavoritos(false);
@@ -350,7 +394,6 @@ export default function Painel({ canais, epg }: Props) {
               <span>{entradas.length}</span>
             </button>
           </li>
-
           {grupos.map(([nome, qtd]) => {
             const fixo = pesoFixo(nome) !== -1;
             return (
@@ -388,7 +431,6 @@ export default function Painel({ canais, epg }: Props) {
           value={busca}
           onChange={(e) => setBusca(e.target.value)}
         />
-
         <div className="opcoes">
           <button className="botao" data-nav onClick={alternarAgrupar}>
             Agrupar: {agrupar ? "sim" : "não"}
@@ -402,34 +444,16 @@ export default function Painel({ canais, epg }: Props) {
         </div>
 
         <ul className={"lista modo-" + modo}>
-          {visiveis.map((e) => {
-            const agoraNoAr = programaAgora(programasDa(e), agora).atual;
-            return (
-              <li key={e.id}>
-                <button
-                  id={"canal-" + e.id}
-                  className={"item" + (atual?.id === e.id ? " ativo" : "")}
-                  data-nav
-                  onClick={() => escolher(e)}
-                  title={e.nome}
-                >
-                  <Logo src={e.logo} nome={e.nome} />
-                  <span className="nome-item">
-                    <span>
-                      {e.favorito && <span className="estrela">★ </span>}
-                      {e.nome}
-                    </span>
-                    {agoraNoAr && <small className="epg-linha">▶ {agoraNoAr.titulo}</small>}
-                  </span>
-                  {e.variantes.length > 1 && (
-                    <span className="selo">
-                      {e.variantes.map((v) => qualidade(v.nome) || "?").join(" · ")}
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
+          {visiveis.map((e) => (
+            <LinhaCanal
+              key={e.id}
+              e={e}
+              ativo={atual?.id === e.id}
+              favorito={ehFavorito(e)}
+              tituloAgora={titulosAgora.get(e.id)}
+              onEscolher={escolher}
+            />
+          ))}
           {visiveis.length === 0 && (
             <li className="vazio">
               {soFavoritos ? "Nenhum favorito nesta seção." : "Nada encontrado"}
@@ -449,7 +473,6 @@ export default function Painel({ canais, epg }: Props) {
           <>
             <div className="area-video" ref={areaRef}>
               <Player ref={videoRef} key={variante.id} url={variante.url} />
-
               {pendente && (
                 <OverlayCanal
                   atual={atual}
@@ -462,7 +485,6 @@ export default function Painel({ canais, epg }: Props) {
                 />
               )}
             </div>
-
             <div className="titulo-canal">
               <Logo src={atual.logo} nome={atual.nome} tamanho={56} />
               <div className="titulo-dados">
@@ -500,7 +522,6 @@ export default function Painel({ canais, epg }: Props) {
                 {favoritoAtual ? "★ Favorito" : "☆ Favoritar"}
               </button>
             </div>
-
             {atual.variantes.length > 1 && (
               <div className="variantes">
                 {atual.variantes.map((v, i) => (
@@ -515,7 +536,6 @@ export default function Painel({ canais, epg }: Props) {
                 ))}
               </div>
             )}
-
             {prog && (prog.atual || prog.proximo) && (
               <div className="epg-bloco">
                 {prog.atual && (
@@ -552,7 +572,6 @@ export default function Painel({ canais, epg }: Props) {
                 )}
               </div>
             )}
-
             {epg && !prog?.atual && !prog?.proximo && (
               <p className="aviso-limite">Sem programação no guia para este canal.</p>
             )}

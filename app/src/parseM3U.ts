@@ -1,106 +1,92 @@
 import type { Canal, Tipo } from "./types";
 
-function pegarAtributo(linha: string, nome: string): string {
-  const achou = linha.match(new RegExp(`${nome}="([^"]*)"`));
-  return achou ? achou[1] : "";
-}
-
-// Remove acentos para comparar sem depender de grafia
-function semAcento(s: string): string {
-  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-}
+// Expressões criadas uma única vez (antes eram recriadas a cada linha da lista)
+const EPISODIO = /\bS\d{1,2}\s*E\d{1,2}\b/i;
+const TEMPORADA = /\b(?:temporada|season)\b/i;
+const ARQUIVO = /\.(?:mp4|mkv|avi|mov|wmv|flv|webm|m4v)(?:\?|$)/i;
+const ACENTOS = /[\u0300-\u036f]/g;
+const NAO_ASCII = /[^\x00-\x7f]/;
+const SEPARADOR_PREFIXO = /[|\-–—/:>]/;
 
 // Grupos que claramente são de canais ao vivo
 const PREFIXOS_AOVIVO = ["canais", "canal", "tv", "ao vivo", "aovivo", "live"];
 
 // Palavras que indicam filme no nome do grupo
 const PALAVRAS_FILME = [
-  "filme",
-  "filmes",
-  "movie",
-  "movies",
-  "vod",
-  "lancamento",
-  "lancamentos",
-  "cinema",
-  "acao",
-  "comedia",
-  "drama",
-  "terror",
-  "suspense",
-  "aventura",
-  "animacao",
-  "documentario",
-  "romance",
-  "ficcao",
-  "guerra",
-  "policial",
-  "misterio",
-  "fantasia",
-  "classicos",
-  "legendado",
-  "dublado",
+  "filme", "filmes", "movie", "movies", "vod", "lancamento", "lancamentos",
+  "cinema", "acao", "comedia", "drama", "terror", "suspense", "aventura",
+  "animacao", "documentario", "romance", "ficcao", "guerra", "policial",
+  "misterio", "fantasia", "classicos", "legendado", "dublado",
 ];
 
 // Palavras que indicam série no nome do grupo
 const PALAVRAS_SERIE = [
-  "serie",
-  "series",
-  "seriado",
-  "seriados",
-  "temporada",
-  "temporadas",
-  "novela",
-  "novelas",
-  "sitcom",
-  "anime",
-  "animes",
-  "desenho",
-  "desenhos",
+  "serie", "series", "seriado", "seriados", "temporada", "temporadas",
+  "novela", "novelas", "sitcom", "anime", "animes", "desenho", "desenhos",
 ];
 
-// Extensões típicas de arquivo (filmes e séries), não de stream ao vivo
-const EXTENSOES_ARQUIVO = /\.(mp4|mkv|avi|mov|wmv|flv|webm|m4v)(\?|$)/i;
+// Resultado da classificação feita só pelo nome do grupo
+const GRUPO_NEUTRO = 0;
+const GRUPO_AOVIVO = 1;
+const GRUPO_SERIE = 2;
+const GRUPO_FILME = 3;
 
-// Extensões típicas de stream ao vivo
-const EXTENSOES_STREAM = /\.(ts|m3u8)(\?|$)/i;
+// Minúsculas e sem acento. O NFD só roda quando há caractere fora do ASCII.
+function minusculoSemAcento(texto: string): string {
+  let s = texto.toLowerCase();
+  if (NAO_ASCII.test(s)) s = s.normalize("NFD").replace(ACENTOS, "");
+  return s;
+}
 
-function classificar(grupo: string, nome: string, url: string): Tipo {
-  const g = semAcento(grupo.toLowerCase());
-  const n = semAcento(nome.toLowerCase());
+// Classifica o grupo. Como o grupo se repete em milhares de canais,
+// o resultado é guardado e reutilizado.
+function codigoDoGrupo(grupo: string): number {
+  const g = minusculoSemAcento(grupo);
+  const primeiroTermo = g.split(SEPARADOR_PREFIXO)[0].trim();
 
-  // 1. Prefixo "Canais |" ou similar → sempre ao vivo, independente do resto
-  const primeiroTermo = g.split(/[|\-–—/:>]/)[0].trim();
-  if (PREFIXOS_AOVIVO.some((p) => primeiroTermo === p || primeiroTermo.startsWith(p + " "))) {
-    return "aovivo";
-  }
+  if (PREFIXOS_AOVIVO.some((p) => primeiroTermo === p || primeiroTermo.startsWith(p + " ")))
+    return GRUPO_AOVIVO;
+  if (PALAVRAS_SERIE.some((p) => g.includes(p))) return GRUPO_SERIE;
+  if (PALAVRAS_FILME.some((p) => g.includes(p))) return GRUPO_FILME;
+  return GRUPO_NEUTRO;
+}
 
-  // 2. Padrão S01E01 ou "temporada" no nome → série
-  if (/\bS\d{1,2}\s*E\d{1,2}\b/i.test(nome)) return "series";
-  if (/\b(temporada|season)\b/i.test(n)) return "series";
-
-  // 3. Palavras de série no grupo → série
-  if (PALAVRAS_SERIE.some((p) => g.includes(p))) return "series";
-
-  // 4. URL com extensão de arquivo → filme (a menos que já caiu em série)
-  if (EXTENSOES_ARQUIVO.test(url)) return "filmes";
-
-  // 5. Palavras de filme no grupo → filme
-  if (PALAVRAS_FILME.some((p) => g.includes(p))) return "filmes";
-
-  // 6. URL de stream ao vivo → ao vivo
-  if (EXTENSOES_STREAM.test(url)) return "aovivo";
-
-  // 7. Sem sinal claro: ao vivo (comportamento padrão)
+// Decide o tipo do canal. A ordem das regras importa:
+// 1. grupo de ao vivo; 2. nome com S01E01 ou "temporada"; 3. grupo de série;
+// 4. URL de arquivo (mp4, mkv...); 5. grupo de filme; 6. padrão: ao vivo.
+function classificar(codigo: number, nome: string, url: string): Tipo {
+  if (codigo === GRUPO_AOVIVO) return "aovivo";
+  if (EPISODIO.test(nome) || TEMPORADA.test(nome)) return "series";
+  if (codigo === GRUPO_SERIE) return "series";
+  if (ARQUIVO.test(url)) return "filmes";
+  if (codigo === GRUPO_FILME) return "filmes";
   return "aovivo";
+}
+
+// Lê o valor de um atributo, como group-title="Filmes", sem criar regex
+function pegarAtributo(linha: string, nome: string): string {
+  const marca = nome + '="';
+  const inicio = linha.indexOf(marca);
+  if (inicio < 0) return "";
+  const valor = inicio + marca.length;
+  const fim = linha.indexOf('"', valor);
+  return fim < 0 ? "" : linha.slice(valor, fim);
 }
 
 export function parseM3U(texto: string): Canal[] {
   const canais: Canal[] = [];
+  const cacheGrupo = new Map<string, number>();
   let pendente: { nome: string; grupo: string; logo: string; epgId: string } | null = null;
 
-  for (const bruta of texto.split(/\r?\n/)) {
-    const linha = bruta.trim();
+  // Percorre o texto linha a linha, sem criar um array com todas as linhas
+  const total = texto.length;
+  let inicio = 0;
+
+  while (inicio < total) {
+    let fim = texto.indexOf("\n", inicio);
+    if (fim < 0) fim = total;
+    const linha = texto.slice(inicio, fim).trim();
+    inicio = fim + 1;
 
     if (linha.startsWith("#EXTINF")) {
       const fimAtributos = linha.lastIndexOf('"');
@@ -112,14 +98,24 @@ export function parseM3U(texto: string): Canal[] {
         epgId: pegarAtributo(linha, "tvg-id"),
       };
     } else if (linha !== "" && !linha.startsWith("#") && pendente) {
+      let codigo = cacheGrupo.get(pendente.grupo);
+      if (codigo === undefined) {
+        codigo = codigoDoGrupo(pendente.grupo);
+        cacheGrupo.set(pendente.grupo, codigo);
+      }
+
       canais.push({
         id: canais.length,
-        ...pendente,
+        nome: pendente.nome,
+        grupo: pendente.grupo,
+        logo: pendente.logo,
+        epgId: pendente.epgId,
         url: linha,
-        tipo: classificar(pendente.grupo, pendente.nome, linha),
+        tipo: classificar(codigo, pendente.nome, linha),
       });
       pendente = null;
     }
   }
+
   return canais;
 }

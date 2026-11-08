@@ -1,15 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import type { Canal, Epg } from "./types";
+import type { Canal } from "./types";
 import Player from "./Player";
 import Logo from "./Logo";
 import { useNavegacao } from "./useNavegacao";
 import { useFocoEspacial, focarPrimeiro } from "./useFocoEspacial";
 import { useFavoritos } from "./favoritos";
+import { chaveNome } from "./texto";
 
 interface Props {
   canais: Canal[];
-  epg?: Epg | null;
 }
 
 const ROTULO_TIPO: Record<string, string> = {
@@ -18,38 +18,40 @@ const ROTULO_TIPO: Record<string, string> = {
   series: "Série",
 };
 
-// Normaliza o nome para comparar entre playlists diferentes
-function chaveNome(nome: string): string {
-  return nome
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
 export default function TelaFavoritos({ canais }: Props) {
   const navigate = useNavigate();
   const { favoritos, remover } = useFavoritos();
   const [atual, setAtual] = useState<Canal | null>(null);
   useFocoEspacial();
 
-  // Casa cada favorito com um canal: primeiro pela URL, depois pelo nome
+  // Casa cada favorito com um canal da lista.
+  // Primeiro pela URL (consulta direta). Só monta o índice de nomes
+  // se algum favorito não encontrar seu canal pela URL.
   const disponiveis = useMemo(() => {
-    const porUrl = new Map(canais.map((c) => [c.url, c]));
-    const porNome = new Map<string, Canal>();
-    for (const c of canais) {
-      const k = chaveNome(c.nome);
-      if (!porNome.has(k)) porNome.set(k, c);
-    }
+    if (favoritos.length === 0) return [] as Canal[];
 
-    const vistos = new Set<string>();
+    const porUrl = new Map<string, Canal>();
+    for (const c of canais) porUrl.set(c.url, c);
+
+    let porNome: Map<string, Canal> | null = null;
     const lista: Canal[] = [];
+    const vistos = new Set<string>();
 
     for (const f of favoritos) {
-      const canal = porUrl.get(f.url) ?? porNome.get(chaveNome(f.nome));
-      if (!canal) continue;
-      if (vistos.has(canal.url)) continue;
+      let canal = porUrl.get(f.url);
+
+      if (!canal) {
+        if (!porNome) {
+          porNome = new Map<string, Canal>();
+          for (const c of canais) {
+            const k = chaveNome(c.nome);
+            if (!porNome.has(k)) porNome.set(k, c);
+          }
+        }
+        canal = porNome.get(chaveNome(f.nome));
+      }
+
+      if (!canal || vistos.has(canal.url)) continue;
       vistos.add(canal.url);
       lista.push(canal);
     }
@@ -63,6 +65,7 @@ export default function TelaFavoritos({ canais }: Props) {
     return () => clearTimeout(t);
   }, []);
 
+  // Voltar: fecha o canal aberto; senão volta ao menu
   useNavegacao(() => {
     if (atual) {
       setAtual(null);
@@ -151,7 +154,9 @@ export default function TelaFavoritos({ canais }: Props) {
                   data-nav
                   onClick={() => {
                     const salvo = favoritos.find(
-                      (f) => f.url === atual.url || chaveNome(f.nome) === chaveNome(atual.nome)
+                      (f) =>
+                        f.url === atual.url ||
+                        chaveNome(f.nome) === chaveNome(atual.nome)
                     );
                     if (salvo) remover(salvo.url);
                     setAtual(null);

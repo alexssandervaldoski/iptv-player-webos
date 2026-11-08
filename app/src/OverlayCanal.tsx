@@ -1,16 +1,16 @@
-import { useEffect } from "react";
 import type { Entrada } from "./types";
 
 interface Props {
-  atual: Entrada | null;
-  pendente: Entrada;
-  segundos: number;
-  total: number;
-  indice: number;
-  onConfirmar: () => void;
-  onCancelar: () => void;
+  atual: Entrada; // canal que está tocando
+  pendente: Entrada; // canal que vai entrar após a contagem
+  segundos: number; // segundos restantes até a troca
+  total: number; // total de canais na lista filtrada
+  indice: number; // posição do canal pendente na lista (-1 se não achado)
+  onConfirmar: () => void; // troca agora
+  onCancelar: () => void; // mantém o canal atual
 }
 
+// Aviso que aparece sobre o vídeo ao trocar de canal com as teclas PageUp/PageDown.
 export default function OverlayCanal({
   atual,
   pendente,
@@ -20,48 +20,26 @@ export default function OverlayCanal({
   onConfirmar,
   onCancelar,
 }: Props) {
-  // OK confirma, Voltar cancela
-  useEffect(() => {
-    function aoTeclar(e: KeyboardEvent) {
-      if (e.key === "Enter" || e.keyCode === 13) {
-        e.preventDefault();
-        onConfirmar();
-      }
-      if (e.key === "Escape" || e.key === "Backspace" || e.keyCode === 461) {
-        e.preventDefault();
-        onCancelar();
-      }
-    }
-    window.addEventListener("keydown", aoTeclar);
-    return () => window.removeEventListener("keydown", aoTeclar);
-  }, [onConfirmar, onCancelar]);
-
-  const progresso = (segundos / 5) * 100;
+  const posicao = indice >= 0 ? `${indice + 1} de ${total}` : "";
 
   return (
-    <div className="overlay-canal">
-      <div className="overlay-topo">
-        <span className="overlay-rotulo">CANAL ATUAL</span>
-        <strong className="overlay-canal-atual">
-          {atual ? atual.nome : "—"}
-        </strong>
-      </div>
-
-      <div className="overlay-destino">
-        <span className="overlay-rotulo">INDO PARA ESTE CANAL</span>
-        <strong className="overlay-nome">{pendente.nome}</strong>
-        <span className="overlay-grupo">{pendente.grupo}</span>
-        <span className="overlay-posicao">
-          {indice + 1} de {total}
+    <div className="overlay-canal" role="dialog" aria-label="Trocar de canal">
+      <div className="overlay-conteudo">
+        <span className="overlay-rotulo">
+          Trocando de {atual.nome} para
         </span>
-      </div>
+        <strong className="overlay-destino">{pendente.nome}</strong>
+        {posicao && <small className="overlay-posicao">{posicao}</small>}
+        <span className="overlay-contagem">Trocando em {Math.max(0, segundos)}s</span>
 
-      <div className="overlay-rodape">
-        <span>OK confirmar · Voltar cancelar</span>
-        <div className="overlay-timer">
-          <div style={{ width: progresso + "%" }} />
+        <div className="overlay-botoes">
+          <button className="botao botao-principal" data-nav onClick={onConfirmar}>
+            Trocar agora
+          </button>
+          <button className="botao" data-nav onClick={onCancelar}>
+            Cancelar
+          </button>
         </div>
-        <span className="overlay-segundos">{segundos}s</span>
       </div>
     </div>
   );

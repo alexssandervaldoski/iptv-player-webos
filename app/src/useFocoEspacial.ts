@@ -4,22 +4,53 @@ type Direcao = "cima" | "baixo" | "esq" | "dir";
 
 const SELETOR = "[data-nav]";
 
-function focaveis(): HTMLElement[] {
-  return Array.from(document.querySelectorAll<HTMLElement>(SELETOR)).filter(
-    (el) => el.offsetParent !== null && !el.hasAttribute("disabled")
-  );
+const MAPA: Record<string, Direcao> = {
+  ArrowUp: "cima",
+  ArrowDown: "baixo",
+  ArrowLeft: "esq",
+  ArrowRight: "dir",
+};
+
+const TIPOS_DE_TEXTO = ["text", "search", "url", "tel", "email", "password", "number"];
+
+// Campo de texto: esquerda e direita movem o cursor; cima e baixo saem do campo
+function ehCampoDeTexto(el: HTMLElement): boolean {
+  if (el.tagName === "TEXTAREA") return true;
+  if (el.tagName === "INPUT") {
+    return TIPOS_DE_TEXTO.includes(el.getAttribute("type") ?? "text");
+  }
+  return false;
 }
 
-function centro(r: DOMRect) {
-  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+interface Candidato {
+  el: HTMLElement;
+  r: DOMRect;
 }
 
-// Distância com peso no eixo secundário: prefere vizinhos alinhados
+// Lê a posição de cada elemento focável uma única vez por tecla.
+// Ignora desativados e os que estão escondidos.
+function candidatos(): Candidato[] {
+  const saida: Candidato[] = [];
+  const nodos = document.querySelectorAll<HTMLElement>(SELETOR);
+
+  for (let i = 0; i < nodos.length; i++) {
+    const el = nodos[i];
+    if (el.hasAttribute("disabled")) continue;
+    if (el.getClientRects().length === 0) continue;
+
+    const r = el.getBoundingClientRect();
+    if (r.width === 0 && r.height === 0) continue;
+
+    saida.push({ el, r });
+  }
+  return saida;
+}
+
+// Distância entre dois elementos, na direção pedida.
+// Vizinhos alinhados no mesmo eixo recebem prioridade.
 function distancia(a: DOMRect, b: DOMRect, dir: Direcao): number {
-  const ca = centro(a);
-  const cb = centro(b);
-  const dx = cb.x - ca.x;
-  const dy = cb.y - ca.y;
+  const dx = b.left + b.width / 2 - (a.left + a.width / 2);
+  const dy = b.top + b.height / 2 - (a.top + a.height / 2);
 
   if (dir === "dir" && dx <= 1) return Infinity;
   if (dir === "esq" && dx >= -1) return Infinity;
@@ -33,54 +64,62 @@ function distancia(a: DOMRect, b: DOMRect, dir: Direcao): number {
   return principal + secundario * 2;
 }
 
+// Move o foco para o elemento mais próximo na direção. Devolve true se moveu.
 function mover(dir: Direcao): boolean {
   const atual = document.activeElement as HTMLElement | null;
-  const lista = focaveis();
+  const lista = candidatos();
   if (lista.length === 0) return false;
 
-  if (!atual || !lista.includes(atual)) {
-    lista[0].focus();
+  const origem = atual ? lista.find((c) => c.el === atual) : undefined;
+
+  // Se o foco não está em nenhum item marcado, começa pelo primeiro
+  if (!origem) {
+    lista[0].el.focus();
     return true;
   }
 
-  const rAtual = atual.getBoundingClientRect();
-  let melhor: HTMLElement | null = null;
+  let melhor: Candidato | null = null;
   let menor = Infinity;
 
-  for (const el of lista) {
-    if (el === atual) continue;
-    const d = distancia(rAtual, el.getBoundingClientRect(), dir);
+  for (const c of lista) {
+    if (c === origem) continue;
+    const d = distancia(origem.r, c.r, dir);
     if (d < menor) {
       menor = d;
-      melhor = el;
+      melhor = c;
     }
   }
 
   if (melhor) {
-    melhor.focus();
-    melhor.scrollIntoView({ block: "nearest", inline: "nearest" });
+    melhor.el.focus({ preventScroll: true });
+    melhor.el.scrollIntoView({ block: "nearest", inline: "nearest" });
     return true;
   }
   return false;
 }
 
-const MAPA: Record<string, Direcao> = {
-  ArrowUp: "cima",
-  ArrowDown: "baixo",
-  ArrowLeft: "esq",
-  ArrowRight: "dir",
-};
-
 export function useFocoEspacial() {
   useEffect(() => {
-    function aoTeclar(e: KeyboardEvent) {
-      const alvo = e.target as HTMLElement;
-      if (alvo.tagName === "INPUT" && alvo.getAttribute("type") !== "button") {
-        if (e.key === "ArrowUp" || e.key === "ArrowDown") return;
-      }
+    // Só uma movimentação por quadro de tela. Segurar a seta não acumula movimentos.
+    let ocupado = false;
 
+    function aoTeclar(e: KeyboardEvent) {
       const dir = MAPA[e.key];
       if (!dir) return;
+
+      const alvo = e.target as HTMLElement;
+
+      // Dentro de um campo de texto, esquerda e direita são do cursor
+      if (ehCampoDeTexto(alvo) && (dir === "esq" || dir === "dir")) return;
+
+      if (ocupado) {
+        e.preventDefault();
+        return;
+      }
+      ocupado = true;
+      requestAnimationFrame(() => {
+        ocupado = false;
+      });
 
       if (mover(dir)) e.preventDefault();
     }
@@ -92,6 +131,6 @@ export function useFocoEspacial() {
 
 // Foca o primeiro elemento focável da tela
 export function focarPrimeiro() {
-  const lista = focaveis();
-  if (lista.length > 0) lista[0].focus();
+  const lista = candidatos();
+  if (lista.length > 0) lista[0].el.focus({ preventScroll: true });
 }
