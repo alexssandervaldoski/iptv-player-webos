@@ -1,0 +1,13 @@
+{
+  "id": "com.alex.cinebeco",
+  "version": "2.0.0",
+  "vendor": "Alex",
+  "type": "web",
+  "main": "index.html",
+  "title": "CineBeco IPTV",
+  "icon": "icon.png",
+  "largeIcon": "largeIcon.png",
+  "resolution": "1920x1080",
+  "bgColor": "#0f172a",
+  "disableBackHistoryAPI": true
+}
