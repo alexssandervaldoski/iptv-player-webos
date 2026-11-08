@@ -1,0 +1,73 @@
+import { pesoFixo } from "./painelUtil";
+
+interface Props {
+  grupos: [string, number][];
+  totalTodos: number;
+  totalFavoritos: number;
+  soFavoritos: boolean;
+  grupoAtual: string;
+  aoVerFavoritos(): void;
+  aoVerTodos(): void;
+  aoEscolherGrupo(nome: string): void;
+}
+
+export default function ColunaGrupos({
+  grupos,
+  totalTodos,
+  totalFavoritos,
+  soFavoritos,
+  grupoAtual,
+  aoVerFavoritos,
+  aoVerTodos,
+  aoEscolherGrupo,
+}: Props) {
+  return (
+    <aside className="coluna coluna-grupos">
+      <ul className="lista">
+        <li>
+          <button
+            className={"item item-favoritos" + (soFavoritos ? " ativo" : "")}
+            data-nav
+            onFocus={aoVerFavoritos}
+            onClick={aoVerFavoritos}
+          >
+            <span>★ Favoritos</span>
+            <span>{totalFavoritos}</span>
+          </button>
+        </li>
+        <li>
+          <button
+            className={"item" + (!soFavoritos && grupoAtual === "Todos" ? " ativo" : "")}
+            data-nav
+            onFocus={aoVerTodos}
+            onClick={aoVerTodos}
+          >
+            <span>Todos</span>
+            <span>{totalTodos}</span>
+          </button>
+        </li>
+
+        {grupos.map(([nome, qtd]) => {
+          const fixo = pesoFixo(nome) !== -1;
+          return (
+            <li key={nome}>
+              <button
+                className={
+                  "item" +
+                  (fixo ? " item-fixo" : "") +
+                  (!soFavoritos && nome === grupoAtual ? " ativo" : "")
+                }
+                data-nav
+                onFocus={() => aoEscolherGrupo(nome)}
+                onClick={() => aoEscolherGrupo(nome)}
+              >
+                <span>{nome}</span>
+                <span>{qtd}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </aside>
+  );
+}
