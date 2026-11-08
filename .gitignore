@@ -1,0 +1,13 @@
+﻿# Pacote compilado
+*.ipk
+
+# Dependências (recriadas com npm install)
+node_modules/
+
+# Saída do build
+dist/
+
+# Listas e guias de teste (pesadas e podem conter credenciais do servidor)
+samples/
+*.m3u
+*.M3U
