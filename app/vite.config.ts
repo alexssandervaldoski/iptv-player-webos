@@ -1,6 +1,5 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { viteStaticCopy } from 'vite-plugin-static-copy'
 
 // Remove type="module" e crossorigin do index.html gerado.
 // Vale só no build: o webOS abre o app por file:// e não aceita scripts module.
@@ -24,13 +23,6 @@ export default defineConfig({
   plugins: [
     react(),
     removerModuleType(),
-    viteStaticCopy({
-      targets: [
-        { src: '../appinfo.json', dest: '.' },
-        { src: '../icon.png', dest: '.' },
-        { src: '../largeIcon.png', dest: '.' },
-      ],
-    }),
   ],
   build: {
     target: 'chrome68',
