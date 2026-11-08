@@ -1,32 +1,21 @@
-# React + TypeScript + Vite
+# CineBeco IPTV (webOS)
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Player de IPTV para estudo pessoal, feito em React + TypeScript para TVs LG webOS.
+Instalado apenas em modo desenvolvedor nas minhas TVs; não é publicado em loja.
 
-Currently, two official plugins are available:
+## Estrutura
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+- `app/` : código-fonte da versão atual (React + TypeScript + Vite)
+- `samples/` : listas M3U e guias de teste (fora do git, não entram no pacote)
 
-## React Compiler
+## Comandos
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+```bash
+cd app
+npm install
+npm run dev      # roda no navegador durante o desenvolvimento
+npm run build    # gera a pasta dist/
 
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `oxlint-tsgolint` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
-```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+# Empacotar e instalar na TV (requer o webOS SDK instalado)
+ares-package dist
+ares-install --device tv com.alex.cinebeco_2.0.0_all.ipk
