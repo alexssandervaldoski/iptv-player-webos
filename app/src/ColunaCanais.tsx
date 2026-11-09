@@ -39,6 +39,8 @@ interface Props {
   aoAlternarOrdenar(): void;
   aoTrocarModo(): void;
   aoEscolher(entrada: Entrada): void;
+  // Clique numa série do catálogo: abre a tela de detalhes
+  aoAbrirSerie(idSerie: number): void;
   textoVazio: string;
 }
 
@@ -55,6 +57,7 @@ export default function ColunaCanais({
   aoAlternarOrdenar,
   aoTrocarModo,
   aoEscolher,
+  aoAbrirSerie,
   textoVazio,
 }: Props) {
   return (
@@ -97,7 +100,14 @@ export default function ColunaCanais({
               data-indice={i}
               className={"item" + (atualId === e.id ? " ativo" : "")}
               data-nav
-              onClick={() => aoEscolher(e)}
+              onClick={() => {
+                const u = e.variantes[0]?.url ?? "";
+                if (u.startsWith("xtream-series:")) {
+                  aoAbrirSerie(Number(u.slice("xtream-series:".length)));
+                } else {
+                  aoEscolher(e);
+                }
+              }}
               title={e.nome}
             >
               <Logo src={e.logo} nome={e.nome} />

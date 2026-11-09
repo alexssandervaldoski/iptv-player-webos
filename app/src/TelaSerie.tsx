@@ -1,0 +1,305 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { carregarInfoSerie } from "./xtream";
+import type { Episodio, InfoSerie } from "./xtream";
+import type { Canal, Playlist } from "./types";
+import { mensagemDeErro } from "./carregarLista";
+
+// 75 segundos viram "1:15"; 3700 viram "1:01:40"
+function formatoTempo(segundos: number): string {
+  const h = Math.floor(segundos / 3600);
+  const m = Math.floor((segundos % 3600) / 60);
+  const s = Math.floor(segundos % 60);
+  const mm = String(m).padStart(2, "0");
+  const ss = String(s).padStart(2, "0");
+  return h > 0 ? h + ":" + mm + ":" + ss : mm + ":" + ss;
+}
+
+interface Props {
+  ativa: Playlist | null;
+  canais: Canal[];
+}
+
+export default function TelaSerie({ ativa, canais }: Props) {
+  const navegar = useNavigate();
+  const { id } = useParams();
+  const serieId = Number(id);
+
+  // O catálogo já nos deu nome e logo: servem como primeiro pincel
+  const doCatalogo: Canal | null = useMemo(
+    () => canais.find((c) => c.id === 2000000 + serieId) ?? null,
+    [canais, serieId]
+  );
+
+  const [info, setInfo] = useState<InfoSerie | null>(null);
+  const [carregando, setCarregando] = useState(true);
+  const [erro, setErro] = useState("");
+  const [temporadaAtiva, setTemporadaAtiva] = useState<number | null>(null);
+  const [ultimoId, setUltimoId] = useState(0);
+  const [posUltimo, setPosUltimo] = useState(0);
+  const [episodio, setEpisodio] = useState<Episodio | null>(null);
+  const [posicaoInicial, setPosicaoInicial] = useState(0);
+  const videoRef = useRef<HTMLVideoElement>(null);
+  // Controle da retomada: acontece uma única vez, no máximo em 3 tentativas
+  const retomouRef = useRef(false);
+  const tentativasRetomada = useRef(3);
+
+  const chaveUltimo = "cinebeco:serie:" + serieId;
+  // Chave da posição salva de um episódio (em segundos)
+  const chavePos = (idEp: number) =>
+    "cinebeco:serie:" + serieId + ":pos:" + idEp;
+
+  function salvarPos(idEp: number, segundos: number) {
+    try {
+      localStorage.setItem(chavePos(idEp), String(Math.floor(segundos)));
+    } catch {
+      // sem storage: a retomada só vale nesta sessão
+    }
+  }
+
+  // Carrega as temporadas e episódios (com cache)
+  useEffect(() => {
+    setInfo(null);
+    setEpisodio(null);
+    setPosicaoInicial(0);
+    setPosUltimo(0);
+    setErro("");
+    setUltimoId(0);
+    setTemporadaAtiva(null);
+
+    if (!ativa || ativa.modo !== "xtream" || !Number.isFinite(serieId)) {
+      setCarregando(false);
+      setErro("Esta tela funciona com playlists no modo Xtream.");
+      return;
+    }
+
+    let cancelado = false;
+    setCarregando(true);
+
+    carregarInfoSerie(ativa, serieId, false)
+      .then((i) => {
+        if (cancelado) return;
+        setInfo(i);
+        setTemporadaAtiva(i.temporadas[0]?.numero ?? null);
+        try {
+          const salvo = Number(localStorage.getItem(chaveUltimo) ?? 0);
+          if (salvo > 0) {
+            setUltimoId(salvo);
+            setPosUltimo(Number(localStorage.getItem(chavePos(salvo)) ?? 0));
+            const t = i.temporadas.find((x) =>
+              x.episodios.some((e) => e.id === salvo)
+            );
+            if (t) setTemporadaAtiva(t.numero);
+          }
+        } catch {
+          // sem storage: segue sem continuidade
+        }
+      })
+      .catch((e) => {
+        if (!cancelado) setErro(mensagemDeErro(e));
+      })
+      .finally(() => {
+        if (!cancelado) setCarregando(false);
+      });
+
+    return () => {
+      cancelado = true;
+    };
+  }, [ativa, serieId, chaveUltimo]);
+
+  // Espelho do episódio em reprodução, para o cleanup distinguir
+  // sair da tela de trocar de episódio
+  const episodioRef = useRef<Episodio | null>(null);
+  episodioRef.current = episodio;
+
+  // Guarda a posição do episódio: a cada 5 segundos, ao pausar e ao sair.
+  // Este efeito fica NO NÍVEL DO COMPONENTE (dentro dele já não roda nunca)
+  useEffect(() => {
+    const ep = episodio;
+    if (!ep) return;
+    const v = videoRef.current;
+    if (!v) return;
+
+    let terminou = false;
+    let ultimo = -10;
+
+    const aoTempo = () => {
+      const s = v.currentTime;
+      if (s - ultimo >= 5) {
+        ultimo = s;
+        salvarPos(ep.id, s);
+      }
+    };
+    const aoPausar = () => {
+      if (v.currentTime > 1) salvarPos(ep.id, v.currentTime);
+    };
+    const aoEncerrar = () => {
+      terminou = true;
+      salvarPos(ep.id, 0); // assistiu até o fim: da próxima vez recomeça
+    };
+
+    v.addEventListener("timeupdate", aoTempo);
+    v.addEventListener("pause", aoPausar);
+    v.addEventListener("ended", aoEncerrar);
+
+    return () => {
+      v.removeEventListener("timeupdate", aoTempo);
+      v.removeEventListener("pause", aoPausar);
+      v.removeEventListener("ended", aoEncerrar);
+      // Ao SAIR da tela guarda o ponto; ao TROCAR de episódio não,
+      // porque a troca já guardou o ponto exato dentro de tocar()
+      if (!terminou && episodioRef.current === ep && v.currentTime > 1) {
+        salvarPos(ep.id, v.currentTime);
+      }
+    };
+  }, [episodio, serieId]);
+
+  // Esc volta para a lista de séries
+  useEffect(() => {
+    function aoTeclar(e: KeyboardEvent) {
+      if (e.key === "Escape") navegar(-1);
+    }
+    window.addEventListener("keydown", aoTeclar);
+    return () => window.removeEventListener("keydown", aoTeclar);
+  }, [navegar]);
+
+  const temporada = useMemo(() => {
+    if (!info) return null;
+    return (
+      info.temporadas.find((t) => t.numero === temporadaAtiva) ??
+      info.temporadas[0] ??
+      null
+    );
+  }, [info, temporadaAtiva]);
+
+  function tocar(e: Episodio) {
+    retomouRef.current = false;
+    tentativasRetomada.current = 3;
+
+    // Guarda o ponto exato do episódio que estava tocando antes de trocar
+    const v = videoRef.current;
+    if (episodio && v && !v.ended && v.currentTime > 1) {
+      salvarPos(episodio.id, v.currentTime);
+    }
+
+    try {
+      localStorage.setItem(chaveUltimo, String(e.id));
+    } catch {
+      // sem storage: a continuidade só vale nesta sessão
+    }
+    setUltimoId(e.id);
+
+    // Retoma do ponto onde parou, se houver um ponto válido
+    let pos = 0;
+    try {
+      pos = Number(localStorage.getItem(chavePos(e.id)) ?? 0);
+      if (!Number.isFinite(pos) || pos < 0) pos = 0;
+    } catch {
+      pos = 0;
+    }
+    setPosicaoInicial(pos);
+    setEpisodio(e);
+  }
+
+  // Pula para o ponto salvo. Repete em alguns eventos porque cada
+  // navegador prepara o vídeo numa hora diferente; após 3 tentativas
+  // desiste (alguns servidores de IPTV não aceitam o salto).
+  function tentarRetomar(v: HTMLVideoElement) {
+    if (posicaoInicial <= 5 || retomouRef.current) return;
+    if (v.currentTime > 2) {
+      retomouRef.current = true; // já longe do começo: retomou
+      return;
+    }
+    if (!v.duration || posicaoInicial >= v.duration - 15) return;
+    if (tentativasRetomada.current === 0) {
+      retomouRef.current = true; // desiste sem brigar com o servidor
+      return;
+    }
+    tentativasRetomada.current -= 1;
+    v.currentTime = posicaoInicial;
+  }
+
+  const nome = info?.nome || doCatalogo?.nome || "Série";
+  const capa = info?.capa || doCatalogo?.logo || "";
+
+  return (
+    <div className="tela-serie">
+      <header className="tela-serie-topo">
+        <button className="botao" data-nav onClick={() => navegar(-1)}>
+          ‹ Voltar
+        </button>
+        <h2 className="tela-serie-nome">{nome}</h2>
+      </header>
+
+      {carregando && <p className="carregando">Carregando série…</p>}
+      {erro && <p className="erro">{erro}</p>}
+
+      {info && (
+        <>
+          {episodio ? (
+            <video
+              ref={videoRef}
+              className="tela-serie-video"
+              src={episodio.url}
+              controls
+              autoPlay
+              playsInline
+              onLoadedMetadata={(e) => tentarRetomar(e.currentTarget)}
+              onPlaying={(e) => tentarRetomar(e.currentTarget)}
+              onTimeUpdate={(e) => tentarRetomar(e.currentTarget)}
+            />
+          ) : (
+            capa && <img className="tela-serie-capa" src={capa} alt="" />
+          )}
+
+          {(info.genero || info.sinopse || info.elenco) && (
+            <div className="tela-serie-info">
+              {info.genero && <p className="tela-serie-genero">{info.genero}</p>}
+              {info.sinopse && <p className="tela-serie-sinopse">{info.sinopse}</p>}
+              {info.elenco && <p className="tela-serie-elenco">Elenco: {info.elenco}</p>}
+            </div>
+          )}
+
+          {info.temporadas.length > 1 && (
+            <div className="tela-serie-temporadas">
+              {info.temporadas.map((t) => (
+                <button
+                  key={t.numero}
+                  className={"botao" + (t.numero === temporada?.numero ? " ativo" : "")}
+                  data-nav
+                  onClick={() => setTemporadaAtiva(t.numero)}
+                >
+                  Temporada {t.numero}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <ul className="tela-serie-episodios">
+            {(temporada?.episodios ?? []).map((e) => (
+              <li key={e.id}>
+                <button
+                  className={"episodio" + (episodio?.id === e.id ? " ativo" : "")}
+                  data-nav
+                  onClick={() => tocar(e)}
+                >
+                  <span className="episodio-numero">{e.numero}</span>
+                  <span className="episodio-texto">
+                    {e.id === ultimoId && (
+                      <span className="epg-linha">
+                        ▶ Continuar
+                        {posUltimo > 5 ? " (" + formatoTempo(posUltimo) + ")" : ""}{" "}
+                      </span>
+                    )}
+                    {e.titulo}
+                  </span>
+                  {e.duracao && <span className="episodio-duracao">{e.duracao}</span>}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </div>
+  );
+}

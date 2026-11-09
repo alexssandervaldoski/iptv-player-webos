@@ -233,6 +233,7 @@ export default function Painel({ canais, epg }: Props) {
 
   // Leva o foco de volta ao canal que está tocando
   // Leva o foco de volta ao canal que está tocando
+  const navegar = useNavigate();
   const voltarAoPlayer = useCallback(() => {
     if (!atual) return;
     window.dispatchEvent(
@@ -335,6 +336,7 @@ export default function Painel({ canais, epg }: Props) {
         aoAlternarAgrupar={alternarAgrupar}
         aoAlternarOrdenar={() => setOrdenar((o) => !o)}
         aoTrocarModo={proximoModo}
+        aoAbrirSerie={(idSerie) => navegar("/serie/" + idSerie)}
         aoEscolher={escolher}
         textoVazio={soFavoritos ? "Nenhum favorito nesta seção." : "Nada encontrado"}
       />

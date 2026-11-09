@@ -11,6 +11,7 @@ import Menu from "./Menu";
 import Secao from "./Secao";
 import Playlists from "./Playlists";
 import TelaFavoritos from "./TelaFavoritos";
+import TelaSerie from "./TelaSerie";
 import { criarIndice } from "./indice";
 import "./App.css";
 
@@ -390,6 +391,10 @@ export default function App() {
                 aoVisivel={carregarTipo}
               />
             }
+          />
+          <Route
+            path="/serie/:id"
+            element={<TelaSerie ativa={ativa} canais={canais} />}
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

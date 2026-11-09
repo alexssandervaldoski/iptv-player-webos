@@ -166,3 +166,132 @@ export async function carregarXtream(
   gravarCache(chave, canais);
   return { canais, doCache: false };
 }
+
+// ===== Séries: temporadas e episódios (Fase 2) =====
+
+export interface Episodio {
+  id: number; // id do episódio no servidor
+  numero: number; // número do episódio dentro da temporada
+  titulo: string;
+  url: string; // endereço do vídeo
+  imagem: string; // pôster do episódio, quando o servidor manda
+  duracao: string; // texto, ex.: "45 min"
+}
+
+export interface Temporada {
+  numero: number;
+  episodios: Episodio[];
+}
+
+export interface InfoSerie {
+  nome: string;
+  capa: string;
+  sinopse: string;
+  genero: string;
+  elenco: string;
+  temporadas: Temporada[];
+}
+
+interface InfoBruta {
+  name?: string;
+  cover?: string;
+  plot?: string;
+  cast?: string;
+  genre?: string;
+}
+
+interface EpisodioBruto {
+  id?: number | string;
+  episode_num?: number | string;
+  title?: string;
+  container_extension?: string;
+  info?: { movie_image?: string; duration_secs?: number | string; duration?: string };
+}
+
+// Painéis em PHP às vezes mandam números como texto: "5" em vez de 5
+function numeroDe(v: number | string | undefined): number {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+}
+
+// Carrega as temporadas e episódios de uma série, com cache.
+// O parser é tolerante: a forma oficial traz "episodes" como objeto cujas
+// chaves são as temporadas, mas alguns painéis mandam um array único.
+export async function carregarInfoSerie(
+  p: Playlist,
+  serieId: number,
+  forcar: boolean
+): Promise<InfoSerie> {
+  const chave = `xtream:serie:${p.host}|${p.usuario}|${p.senha}:${serieId}`;
+
+  if (!forcar) {
+    const salvo = await lerCache<InfoSerie>(chave);
+    if (salvo && Date.now() - salvo.quando < TTL) return salvo.dados;
+  }
+
+  const base = baseDe(p) + "&action=get_series_info&series_id=" + serieId;
+  const bruto = (await pedir(base)) as {
+    info?: InfoBruta;
+    episodes?: Record<string, EpisodioBruto[]> | EpisodioBruto[];
+  };
+
+  const info = bruto.info ?? {};
+
+  // Normaliza o mapa: array único vira uma temporada só (1)
+  let mapa: Record<string, EpisodioBruto[]> = {};
+  if (Array.isArray(bruto.episodes)) {
+    mapa = { "1": bruto.episodes };
+  } else if (bruto.episodes && typeof bruto.episodes === "object") {
+    mapa = bruto.episodes;
+  }
+
+  const numeros = Object.keys(mapa)
+    .map((k) => Number(k))
+    .filter((n) => Number.isFinite(n))
+    .sort((a, b) => a - b);
+
+  const host = hostDe(p);
+  const temporadas: Temporada[] = numeros.map((n) => ({
+    numero: n,
+    episodios: (mapa[String(n)] ?? [])
+      .map((e) => {
+        const id = numeroDe(e.id);
+        const num = numeroDe(e.episode_num);
+        const minutos = Math.round(numeroDe(e.info?.duration_secs) / 60);
+        return {
+          id,
+          numero: num,
+          titulo: e.title || "Episódio " + (num || ""),
+          url: `${host}/series/${encodeURIComponent(p.usuario)}/${encodeURIComponent(p.senha)}/${id}.${e.container_extension || "mp4"}`,
+          imagem: e.info?.movie_image ?? "",
+          duracao: minutos > 0 ? minutos + " min" : (e.info?.duration ?? ""),
+        };
+      })
+      .filter((e) => e.id > 0)
+      .sort((a, b) => a.numero - b.numero),
+  }));
+
+  const comEpisodios = temporadas.filter((t) => t.episodios.length > 0);
+  if (comEpisodios.length === 0) {
+    if (!bruto.episodes) {
+      throw new Error(
+        "A resposta do servidor não trouxe a lista de episódios (formato não reconhecido). Tente outra série e, se repetir, anote o nome dela."
+      );
+    }
+    throw new Error(
+      "Esta série não tem episódios no servidor. Tente outra série para confirmar."
+    );
+  }
+
+  const dados: InfoSerie = {
+    nome: info.name ?? "",
+    capa: info.cover ?? "",
+    sinopse: info.plot ?? "",
+    genero: info.genre ?? "",
+    elenco: info.cast ?? "",
+    temporadas: comEpisodios,
+  };
+
+  gravarCache(chave, dados);
+  return dados;
+}
