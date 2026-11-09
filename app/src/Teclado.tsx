@@ -7,6 +7,9 @@ interface Props {
   valor: string;
   aoMudar(valor: string): void;
   onFechar(): void;
+  // Mostra os atalhos http:// e https:// (campos de endereço).
+  // Se omitido, liga sozinho quando o título contém "URL".
+  sugerirUrl?: boolean;
 }
 
 const DIGITOS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"];
@@ -25,10 +28,14 @@ function ehVoltar(e: KeyboardEvent): boolean {
   );
 }
 
-export default function Teclado({ titulo, valor, aoMudar, onFechar }: Props) {
+export default function Teclado({ titulo, valor, aoMudar, onFechar, sugerirUrl }: Props) {
   // Maiúsculas de um toque: digita uma letra e volta a minúsculas
   const [maiusculas, setMaiusculas] = useState(false);
   const primeiraTeclaRef = useRef<HTMLButtonElement>(null);
+
+  // Atalhos de protocolo: o título decide (ex.: "URL da playlist"),
+  // mas o chamador pode forçar com a prop
+  const comUrl = sugerirUrl ?? /url/i.test(titulo);
 
   // Foco na primeira tecla ao abrir
   useEffect(() => {
@@ -40,6 +47,12 @@ export default function Teclado({ titulo, valor, aoMudar, onFechar }: Props) {
     const c = maiusculas ? caractere.toUpperCase() : caractere.toLowerCase();
     aoMudar(valor + c);
     if (maiusculas) setMaiusculas(false);
+  }
+
+  // Chip http/https: insere o prefixo; se já existe protocolo, troca
+  function inserirPrefixo(prefixo: string) {
+    const semProtocolo = valor.replace(/^https?:\/\//i, "");
+    aoMudar(prefixo + semProtocolo);
   }
 
   function apagar() {
@@ -100,6 +113,25 @@ export default function Teclado({ titulo, valor, aoMudar, onFechar }: Props) {
           <span className="teclado-titulo">{titulo}</span>
           <span className="teclado-valor">{valor || "\u00a0"}</span>
         </div>
+
+        {comUrl && (
+          <div className="teclado-sugestoes">
+            <button
+              className="tecla tecla-sugestao"
+              data-nav
+              onClick={() => inserirPrefixo("https://")}
+            >
+              https://
+            </button>
+            <button
+              className="tecla tecla-sugestao"
+              data-nav
+              onClick={() => inserirPrefixo("http://")}
+            >
+              http://
+            </button>
+          </div>
+        )}
 
         <div className="teclado-linha teclado-linha-10">{teclasDaLinha(DIGITOS)}</div>
         <div className="teclado-linha teclado-linha-10">
