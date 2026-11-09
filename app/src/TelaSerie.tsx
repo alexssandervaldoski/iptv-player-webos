@@ -5,6 +5,7 @@ import type { Episodio, InfoSerie } from "./xtream";
 import type { Canal, Playlist } from "./types";
 import { mensagemDeErro } from "./carregarLista";
 import { useNavegacao } from "./useNavegacao";
+import { gravarRecente } from "./recentes";
 
 // 75 segundos viram "1:15"; 3700 viram "1:01:40"
 function formatoTempo(segundos: number): string {
@@ -207,6 +208,13 @@ export default function TelaSerie({ ativa, canais }: Props) {
   function tocar(e: Episodio) {
     retomouRef.current = false;
     tentativasRetomada.current = 3;
+    // A série entra nos recentes ("Continuar assistindo" da Home)
+    gravarRecente({
+      url: "xtream-series:" + serieId,
+      nome: info?.nome || doCatalogo?.nome || "Série",
+      grupo: info?.genero || "",
+      logo: info?.capa || doCatalogo?.logo || undefined,
+    });
 
     // Guarda o ponto exato do episódio que estava tocando antes de trocar
     const v = videoRef.current;

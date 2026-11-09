@@ -1,7 +1,9 @@
-/* ============================================
-   ESTRUTURA GERAL
+/* ============================================================
+   CineBeco Player — folha de estilos completa
    As variáveis de cor ficam no index.css.
-   ============================================ */
+   ============================================================ */
+
+/* ===== ESTRUTURA GERAL ===== */
 .app {
   height: 100vh;
   padding: 20px 32px;
@@ -109,23 +111,21 @@ h3 {
   flex-shrink: 0;
 }
 
-/* ============================================
-   FOCO VISÍVEL (ESSENCIAL NA TV)
-   Um único estilo de foco para todos os elementos.
-   ============================================ */
+/* ===== FOCO VISÍVEL (ESSENCIAL NA TV) =====
+   Um único estilo de foco para todos os elementos. */
 .botao:focus,
 .item:focus,
 .card-menu:focus,
 .aba:focus,
 .busca:focus,
-.entrada:focus {
+.entrada:focus,
+.home-card:focus,
+.tecla:focus {
   outline: 3px solid var(--amarelo);
   outline-offset: 2px;
 }
 
-/* ============================================
-   BOTÕES
-   ============================================ */
+/* ===== BOTÕES ===== */
 .botao {
   padding: 10px 18px;
   background: var(--cartao);
@@ -183,9 +183,7 @@ h3 {
   white-space: nowrap;
 }
 
-/* ============================================
-   CAMPO DE BUSCA
-   ============================================ */
+/* ===== CAMPO DE BUSCA ===== */
 .busca {
   padding: 14px 16px;
   background: var(--cartao);
@@ -201,34 +199,46 @@ h3 {
   color: var(--texto-fraco);
 }
 
-/* ============================================
-   MENU PRINCIPAL (5 CARDS)
-   ============================================ */
+/* ===== HOME (grade de cards) ===== */
 .menu {
   flex: 1;
   min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 8px 4px 0;
+  overflow-y: auto;
+}
+
+/* Grade: Ao Vivo alto à esquerda; 2 linhas de cards à direita */
+.home-grade {
+  flex: 1;
+  min-height: 340px;
   display: grid;
-  grid-template-columns: 1.6fr 1fr 1fr;
-  grid-template-rows: 1fr 1fr 1fr;
+  grid-template-columns: 1.4fr 1fr 1fr;
+  grid-template-rows: 1fr 1fr;
   grid-template-areas:
     "aovivo filmes favoritos"
-    "aovivo series favoritos"
-    "aovivo playlists playlists";
-  gap: 20px;
+    "aovivo series playlists";
+  gap: 18px;
 }
 
 .card-aovivo {
   grid-area: aovivo;
 }
+
 .card-filmes {
   grid-area: filmes;
 }
+
 .card-series {
   grid-area: series;
 }
+
 .card-favoritos {
   grid-area: favoritos;
 }
+
 .card-playlists {
   grid-area: playlists;
 }
@@ -259,16 +269,12 @@ h3 {
 }
 
 .card-menu .icone {
-  font-size: 3.5rem;
+  font-size: 2.6rem;
   line-height: 1;
 }
 
-.card-aovivo .icone {
-  font-size: 5rem;
-}
-
 .card-menu strong {
-  font-size: 1.5rem;
+  font-size: 1.3rem;
   color: var(--texto-forte);
 }
 
@@ -278,9 +284,129 @@ h3 {
   color: var(--azul-claro);
 }
 
-/* ============================================
-   BARRA DE ABAS DA SEÇÃO
-   ============================================ */
+/* Ao Vivo é o card-herói: ícone e título maiores */
+.card-aovivo .icone {
+  font-size: 5rem;
+}
+
+.card-aovivo strong {
+  font-size: 1.9rem;
+}
+
+/* Busca: barra larga horizontal */
+.card-busca {
+  flex-direction: row;
+  justify-content: flex-start;
+  gap: 16px;
+  padding: 16px 24px;
+  flex-shrink: 0;
+}
+
+.card-busca .icone {
+  font-size: 2rem;
+}
+
+.card-busca strong {
+  font-size: 1.2rem;
+}
+
+/* Rodapé de informações */
+.home-rodape {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 20px;
+  border-top: 1px solid var(--borda);
+  color: var(--texto-fraco);
+  font-size: 0.85rem;
+  flex-shrink: 0;
+}
+
+/* Linha de recentes */
+.home-linha {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.home-titulo {
+  font-size: 18px;
+  margin: 0;
+  opacity: 0.85;
+}
+
+.home-fila {
+  display: flex;
+  gap: 14px;
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.home-fila > * {
+  flex-shrink: 0;
+}
+
+.home-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  background: var(--cartao);
+  border: 1px solid var(--borda);
+  border-radius: 12px;
+  padding: 12px;
+  min-width: 140px;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  transition: background 0.15s, transform 0.15s;
+}
+
+.home-card:hover {
+  background: var(--realce);
+}
+
+.home-card-nome {
+  font-size: 14px;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-menu:hover {
+  background: var(--realce);
+}
+
+.card-menu:focus {
+  transform: scale(1.03);
+  background: var(--realce);
+}
+
+/* Ícone único para todos os cards (a grade antiga foi aposentada) */
+.card-menu .icone {
+  font-size: 2.6rem;
+  line-height: 1;
+}
+
+.card-menu strong {
+  font-size: 1.1rem;
+  color: var(--texto-forte);
+}
+
+.card-menu span:last-child {
+  font-size: 0.9rem;
+  opacity: 0.75;
+  color: var(--azul-claro);
+}
+
+/* Cards de navegação compactos e iguais na fila */
+.home-fila .card-menu {
+  min-width: 220px;
+}
+
+/* ===== BARRA DE ABAS DA SEÇÃO ===== */
 .barra-secao {
   display: flex;
   align-items: center;
@@ -317,9 +443,7 @@ h3 {
   font-weight: bold;
 }
 
-/* ============================================
-   LAYOUT DE 3 COLUNAS
-   ============================================ */
+/* ===== LAYOUT DE 3 COLUNAS ===== */
 .painel-tres {
   display: grid;
   grid-template-columns: 440px minmax(380px, 2fr) minmax(0, 1fr);
@@ -370,9 +494,7 @@ h3 {
   flex: 1;
 }
 
-/* ============================================
-   LISTAS E ITENS
-   ============================================ */
+/* ===== LISTAS E ITENS ===== */
 .lista {
   list-style: none;
   display: flex;
@@ -475,9 +597,7 @@ h3 {
   border-color: var(--amarelo);
 }
 
-/* ============================================
-   LOGOS
-   ============================================ */
+/* ===== LOGOS ===== */
 .logo {
   flex-shrink: 0;
   object-fit: contain;
@@ -492,9 +612,7 @@ h3 {
   color: var(--azul-claro);
 }
 
-/* ============================================
-   MODOS DE VISUALIZAÇÃO DA LISTA
-   ============================================ */
+/* ===== MODOS DE VISUALIZAÇÃO DA LISTA ===== */
 /* Ícones pequenos: grade densa */
 .lista.modo-pequeno {
   display: grid;
@@ -591,9 +709,7 @@ h3 {
   grid-column: 1 / -1;
 }
 
-/* ============================================
-   COLUNA DO PLAYER
-   ============================================ */
+/* ===== COLUNA DO PLAYER ===== */
 .painel {
   display: flex;
   flex-direction: column;
@@ -718,9 +834,7 @@ h3 {
   color: var(--azul);
 }
 
-/* ============================================
-   OVERLAY DE TROCA DE CANAL (PageUp/PageDown)
-   ============================================ */
+/* Overlay de troca de canal (PageUp/PageDown) */
 .overlay-canal {
   position: absolute;
   inset: 0;
@@ -773,9 +887,6 @@ h3 {
   margin-top: 8px;
 }
 
-/* ============================================
-   MODO IMERSIVO E TELA CHEIA
-   ============================================ */
 /* Tela cheia nativa do vídeo */
 .video:fullscreen {
   width: 100vw;
@@ -794,7 +905,7 @@ h3 {
   object-fit: contain;
 }
 
-/* Modo imersivo por CSS: cobre a tela toda */
+/* Modo imersivo por CSS */
 .modo-imersivo {
   position: fixed;
   inset: 0;
@@ -845,9 +956,7 @@ h3 {
   color: var(--amarelo-claro);
 }
 
-/* ============================================
-   PLAYLISTS: LISTA
-   ============================================ */
+/* Playlists: lista */
 .lista-playlists {
   display: flex;
   flex-direction: column;
@@ -907,9 +1016,7 @@ h3 {
   flex-shrink: 0;
 }
 
-/* ============================================
-   PLAYLISTS: FORMULÁRIO
-   ============================================ */
+/* Playlists: formulário */
 .form-playlist {
   display: flex;
   flex-direction: column;
@@ -984,8 +1091,7 @@ h3 {
   padding-top: 8px;
 }
 
-/* Lista virtualizada: linhas recicladas conforme a rolagem.
-   Cada linha é uma grade com N colunas (1 no modo lista). */
+/* Lista virtualizada */
 .lista-virtual {
   display: block;
   position: relative;
@@ -999,18 +1105,15 @@ h3 {
   padding-bottom: 10px;
 }
 
-/* Os cartões esticam para preencher a célula inteira da grade */
 .lvi-linha .item {
   height: 100%;
   min-width: 0;
 }
 
-/* No modo pequeno (3 colunas) a linha do EPG não cabe: some */
 .grade-3 .epg-linha {
   display: none;
 }
 
-/* Nome do canal numa linha só, para as alturas medirem igual */
 .nome-item > span {
   display: block;
   overflow: hidden;
@@ -1018,7 +1121,7 @@ h3 {
   white-space: nowrap;
 }
 
-/* ===== Tela de série (Fase 2) ===== */
+/* Tela de série */
 .tela-serie {
   padding: 16px 24px 32px;
 }
@@ -1128,7 +1231,7 @@ h3 {
   font-size: 13px;
 }
 
-/* ===== Teclado na tela ===== */
+/* Teclado na tela */
 .teclado-fundo {
   position: fixed;
   inset: 0;
@@ -1198,11 +1301,6 @@ h3 {
   cursor: pointer;
 }
 
-.tecla:focus {
-  outline: 2px solid #7c9bff;
-  outline-offset: -2px;
-}
-
 .tecla-especial {
   font-size: 18px;
 }
@@ -1233,7 +1331,7 @@ h3 {
   cursor: pointer;
 }
 
-/* ===== Busca global ===== */
+/* Busca global */
 .buscar-corpo {
   display: flex;
   flex-direction: column;

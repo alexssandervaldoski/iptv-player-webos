@@ -5,14 +5,25 @@ import { useNavegacao } from "./useNavegacao";
 import { useFocoEspacial, focarPrimeiro } from "./useFocoEspacial";
 import { useFavoritos } from "./favoritos";
 import { contarFavoritos } from "./indice";
+import { lerRecentes, tipoDaUrl } from "./recentes";
+import { pedirAbrir } from "./pedidoAbrir";
+import Logo from "./Logo";
+import type { Canal } from "./types";
 import type { Indice } from "./indice";
 
 interface Props {
   indice: Indice;
+  canais: Canal[];
   totalPlaylists: number;
+  nomePlaylist: string | null;
 }
 
-export default function Menu({ indice, totalPlaylists }: Props) {
+export default function Menu({
+  indice,
+  canais,
+  totalPlaylists,
+  nomePlaylist,
+}: Props) {
   const navigate = useNavigate();
   const { favoritos } = useFavoritos();
   useFocoEspacial();
@@ -25,51 +36,111 @@ export default function Menu({ indice, totalPlaylists }: Props) {
     return () => clearTimeout(t);
   }, []);
 
-  // Só recalcula quando os favoritos mudam (o índice já vem pronto do App)
   const favoritosAqui = useMemo(
     () => contarFavoritos(favoritos, indice),
     [favoritos, indice]
   );
 
+  // Catálogo por URL: filtra o que ainda existe na playlist atual
+  const urlsCatalogo = useMemo(
+    () => new Set(canais.map((c) => c.url)),
+    [canais]
+  );
+
+  // Recentes: séries sempre; canais e filmes só se ainda existirem
+  const recentes = useMemo(
+    () =>
+      lerRecentes().filter(
+        (r) => r.url.startsWith("xtream-series:") || urlsCatalogo.has(r.url)
+      ),
+    [urlsCatalogo]
+  );
+
+  // Abre um item da linha de recentes
+  function abrirItem(url: string) {
+    if (url.startsWith("xtream-series:")) {
+      navigate("/serie/" + Number(url.slice("xtream-series:".length)));
+      return;
+    }
+    pedirAbrir(url);
+    navigate("/" + tipoDaUrl(url));
+  }
+
   return (
     <main className="menu">
-      <button className="card-menu card-busca" data-nav onClick={() => navigate("/buscar")}>
+      {/* Grade de navegação: Ao Vivo alto à esquerda, demais em 2 linhas */}
+      <section className="home-grade">
+        {SECOES.map((s) => (
+          <button
+            key={s.id}
+            className={"card-menu card-" + s.id}
+            data-nav
+            onClick={() => navigate("/" + s.id)}
+          >
+            <span className="icone">{s.icone}</span>
+            <strong>{s.rotulo}</strong>
+            <span>{indice.porTipo.get(s.id) ?? 0} itens</span>
+          </button>
+        ))}
+
+        <button
+          className="card-menu card-favoritos"
+          data-nav
+          onClick={() => navigate("/favoritos")}
+        >
+          <span className="icone">★</span>
+          <strong>Favoritos</strong>
+          <span>{favoritosAqui} salvos</span>
+        </button>
+
+        <button
+          className="card-menu card-playlists"
+          data-nav
+          onClick={() => navigate("/playlists")}
+        >
+          <span className="icone">📋</span>
+          <strong>Playlists</strong>
+          <span>{totalPlaylists} salvas</span>
+        </button>
+      </section>
+
+      {/* Busca em destaque, largura total */}
+      <button
+        className="card-menu card-busca"
+        data-nav
+        onClick={() => navigate("/buscar")}
+      >
         <span className="icone">🔍</span>
         <strong>Buscar</strong>
-        <span>canais, filmes e séries</span>
-      </button>
-      {SECOES.map((s) => (
-        <button
-          key={s.id}
-          className={"card-menu card-" + s.id}
-          data-nav
-          onClick={() => navigate("/" + s.id)}
-        >
-          <span className="icone">{s.icone}</span>
-          <strong>{s.rotulo}</strong>
-          <span>{indice.porTipo.get(s.id) ?? 0} itens</span>
-        </button>
-      ))}
-
-      <button
-        className="card-menu card-favoritos"
-        data-nav
-        onClick={() => navigate("/favoritos")}
-      >
-        <span className="icone">★</span>
-        <strong>Favoritos</strong>
-        <span>{favoritosAqui} salvos</span>
+        <span>canais, filmes e séries de uma vez</span>
       </button>
 
-      <button
-        className="card-menu card-playlists"
-        data-nav
-        onClick={() => navigate("/playlists")}
-      >
-        <span className="icone">📋</span>
-        <strong>Playlists</strong>
-        <span>{totalPlaylists} salvas</span>
-      </button>
+      {recentes.length > 0 && (
+        <section className="home-linha">
+          <h3 className="home-titulo">⏱ Continuar assistindo</h3>
+          <div className="home-fila">
+            {recentes.map((r) => (
+              <button
+                key={"r" + r.url}
+                className="home-card"
+                data-nav
+                onClick={() => abrirItem(r.url)}
+                title={r.nome}
+              >
+                <Logo src={r.logo || ""} nome={r.nome} tamanho={110} />
+                <span className="home-card-nome">{r.nome}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Barra de informações, como no app de referência */}
+      <footer className="home-rodape">
+        <span>Playlist: {nomePlaylist ?? "nenhuma conectada"}</span>
+        <span>{canais.length} itens carregados</span>
+        <span>Versão 2.0</span>
+      </footer>
     </main>
   );
 }

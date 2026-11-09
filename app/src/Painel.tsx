@@ -16,6 +16,7 @@ import { useFavoritos } from "./favoritos";
 import { SEGUNDOS_TROCA, pesoFixo } from "./painelUtil";
 import { EVENTO_IR_PARA } from "./ListaVirtual";
 import { consumirPedido } from "./pedidoAbrir";
+import { gravarRecente } from "./recentes";
 import type { Modo } from "./painelUtil";
 
 interface Props {
@@ -173,6 +174,9 @@ export default function Painel({ canais, epg }: Props) {
   }, []);
 
   function escolher(e: Entrada) {
+    // Item aberto entra nos recentes ("Continuar assistindo" da Home)
+    const url = e.variantes[0]?.url ?? "";
+    if (url) gravarRecente({ url, nome: e.nome, grupo: e.grupo, logo: e.logo });
     setAtual(e);
     setVarianteId(null);
     setPendente(null);
@@ -275,14 +279,14 @@ export default function Painel({ canais, epg }: Props) {
     }
   }, [blocker.state]);
 
-  // Pedido vindo da busca global: quando a lista desta seção estiver em
-  // cena, abre o canal pedido e leva o foco até ele. Espera a seção ter
-  // dados (entradas vazias = ainda carregando) para não desperdiçar o pedido.
+  // Pedido vindo da busca global ou da Home: quando a lista desta seção
+  // estiver em cena, abre o canal pedido pela URL e leva o foco até ele.
+  // Espera a seção ter dados (entradas vazias = ainda carregando).
   useEffect(() => {
     if (entradas.length === 0) return;
-    const id = consumirPedido();
-    if (id === null) return;
-    const alvo = entradas.find((e) => e.id === id);
+    const url = consumirPedido();
+    if (!url) return;
+    const alvo = entradas.find((e) => e.variantes.some((v) => v.url === url));
     if (!alvo) return;
     escolher(alvo);
     window.dispatchEvent(

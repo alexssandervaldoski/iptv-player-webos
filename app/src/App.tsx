@@ -85,7 +85,14 @@ function useDados(): DadosApp {
 // Telas roteadas: elementos estáveis que leem os dados atuais do contexto
 function RotaMenu() {
   const d = useDados();
-  return <Menu indice={d.indice} totalPlaylists={d.playlists.length} />;
+  return (
+    <Menu
+      indice={d.indice}
+      canais={d.canais}
+      totalPlaylists={d.playlists.length}
+      nomePlaylist={d.ativa?.nome ?? null}
+    />
+  );
 }
 
 function RotaPlaylists() {
@@ -150,7 +157,7 @@ function LayoutApp() {
       <header className="barra">
         <div className="marca">
           <img src="./icon.png" alt="" className="marca-icone" />
-          <h1 className="marca-nome">CineBeco IPTV</h1>
+          <h1 className="marca-nome">CineBeco Player</h1>
         </div>
         {import.meta.env.DEV && (
           <button

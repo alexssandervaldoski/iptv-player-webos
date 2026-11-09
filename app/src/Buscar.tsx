@@ -91,7 +91,7 @@ export default function Buscar({ canais, carregando, aoVisivel }: Props) {
       navigate("/serie/" + Number(u.slice("xtream-series:".length)));
       return;
     }
-    pedirAbrir(e.id);
+    pedirAbrir(e.variantes[0]?.url ?? "");
     navigate("/" + tipo);
   }
 
