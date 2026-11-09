@@ -1,6 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ChangeEvent } from "react";
-import { HashRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
+import {
+  createHashRouter,
+  Navigate,
+  Outlet,
+  RouterProvider,
+  useParams,
+} from "react-router-dom";
 import { parseM3U } from "./parseM3U";
 import { mensagemDeErro } from "./carregarLista";
 import { gravarAtiva, gravarPlaylists, lerAtiva, lerPlaylists } from "./armazenamento";
@@ -32,26 +46,147 @@ function bucketsIniciais(): Record<Tipo, EstadoTipo> {
   };
 }
 
-// Rota das seções: quando a seção abre, avisa o App para carregar os dados
-// dela na hora (no modo Xtream, cada seção baixa a sua parte sozinha)
-function RotaSecao(props: {
+// ===== Roteador por dados =====
+// O "voltar" do navegador e da plataforma chega como navegação de histórico
+// (POP), que o tratamento de teclas não enxerga — era o pulo direto para o
+// menu. O useBlocker no Painel exige um roteador por dados (createHashRouter).
+// Ele é criado UMA VEZ, fora do componente: recriá-lo a cada render
+// remontaria todas as telas (o vídeo pararia e o foco se perderia). Os
+// dados atuais chegam às telas pelo contexto abaixo.
+
+interface DadosApp {
   canais: Canal[];
   epg: Epg | null;
   indice: ReturnType<typeof criarIndice>;
+  playlists: Playlist[];
+  ativaId: string | null;
+  ativa: Playlist | null;
+  erro: string;
+  avisoEpg: string;
+  algumCarregando: boolean;
+  algumDoCache: boolean;
+  arquivoRef: { current: HTMLInputElement | null };
+  aoEscolherArquivo(e: ChangeEvent<HTMLInputElement>): void;
+  aoSalvarPlaylist(p: Playlist): void;
+  aoRemoverPlaylist(id: string): void;
+  aoConectarPlaylist(id: string): void;
   aoVisivel(tipo: Tipo): void;
-}) {
-  const { canais, epg, indice, aoVisivel } = props;
+}
+
+const CtxDados = createContext<DadosApp | null>(null);
+
+function useDados(): DadosApp {
+  const d = useContext(CtxDados);
+  if (!d) throw new Error("useDados usado fora do provedor");
+  return d;
+}
+
+// Telas roteadas: elementos estáveis que leem os dados atuais do contexto
+function RotaMenu() {
+  const d = useDados();
+  return <Menu indice={d.indice} totalPlaylists={d.playlists.length} />;
+}
+
+function RotaPlaylists() {
+  const d = useDados();
+  return (
+    <Playlists
+      playlists={d.playlists}
+      ativaId={d.ativaId}
+      onSalvar={d.aoSalvarPlaylist}
+      onRemover={d.aoRemoverPlaylist}
+      onConectar={d.aoConectarPlaylist}
+    />
+  );
+}
+
+function RotaFavoritos() {
+  const d = useDados();
+  return <TelaFavoritos canais={d.canais} />;
+}
+
+function RotaSerie() {
+  const d = useDados();
+  return <TelaSerie ativa={d.ativa} canais={d.canais} />;
+}
+
+// Rota das seções: quando a seção abre, avisa o App para carregar os dados
+// dela na hora (no modo Xtream, cada seção baixa a sua parte sozinha)
+function RotaSecaoRoteada() {
+  const d = useDados();
   const { secao } = useParams();
   const tipo = secao as Tipo;
 
   useEffect(() => {
     if (tipo === "aovivo" || tipo === "filmes" || tipo === "series") {
-      aoVisivel(tipo);
+      d.aoVisivel(tipo);
     }
-  }, [tipo, aoVisivel]);
+  }, [tipo, d.aoVisivel]);
 
-  return <Secao canais={canais} epg={epg} indice={indice} />;
+  return <Secao canais={d.canais} epg={d.epg} indice={d.indice} />;
 }
+
+function RotaNaoEncontrada() {
+  return <Navigate to="/" replace />;
+}
+
+// Layout raiz: barra superior, avisos e a rota ativa dentro
+function LayoutApp() {
+  const d = useDados();
+  return (
+    <div className="app">
+      <header className="barra">
+        <div className="marca">
+          <img src="./icon.png" alt="" className="marca-icone" />
+          <h1 className="marca-nome">CineBeco IPTV</h1>
+        </div>
+        {import.meta.env.DEV && (
+          <button
+            className="botao botao-arquivo"
+            data-nav
+            onClick={() => d.arquivoRef.current?.click()}
+          >
+            Abrir arquivo
+          </button>
+        )}
+
+        {d.algumCarregando && <span className="carregando">Carregando…</span>}
+        {!d.algumCarregando && d.algumDoCache && (
+          <span className="carregando">Carregado do cache</span>
+        )}
+        {import.meta.env.DEV && (
+          <input
+            ref={d.arquivoRef}
+            type="file"
+            accept=".m3u,.m3u8,text/plain"
+            onChange={d.aoEscolherArquivo}
+            hidden
+          />
+        )}
+      </header>
+
+      {d.erro && <p className="erro">{d.erro}</p>}
+      {d.avisoEpg && <p className="erro">{d.avisoEpg}</p>}
+
+      <Outlet />
+    </div>
+  );
+}
+
+const router = createHashRouter([
+  {
+    path: "/",
+    element: <LayoutApp />,
+    children: [
+      { index: true, element: <RotaMenu /> },
+      { path: "playlists", element: <RotaPlaylists /> },
+      { path: "favoritos", element: <RotaFavoritos /> },
+      { path: "serie/:id", element: <RotaSerie /> },
+      { path: ":secao", element: <RotaSecaoRoteada /> },
+      { path: "*", element: <RotaNaoEncontrada /> },
+    ],
+  },
+]);
 
 export default function App() {
   // Playlists salvas no navegador da TV
@@ -172,7 +307,7 @@ export default function App() {
 
     if (!urlLista) return;
 
-        if (ativaRef.current?.modo === "url") {
+    if (ativaRef.current?.modo === "url") {
       // Modo URL: um único download alimenta as três seções
       const forcar = recarga !== recargaListaFeitaRef.current;
       recargaListaFeitaRef.current = recarga;
@@ -239,7 +374,7 @@ export default function App() {
     setAvisoEpg("");
     if (!urlEpg || !querEpg) return;
 
-    let cancelado = false;
+        let cancelado = false;
     const forcar = recarga !== recargaEpgFeitaRef.current;
     recargaEpgFeitaRef.current = recarga;
 
@@ -255,6 +390,8 @@ export default function App() {
       cancelado = true;
     };
   }, [urlEpg, recarga, querEpg]);
+
+  // ===== Ações de playlist e do arquivo de teste =====
 
   // Adiciona ou atualiza uma playlist. Se não houver ativa, esta passa a ser.
   function salvarPlaylist(p: Playlist) {
@@ -327,78 +464,29 @@ export default function App() {
     }
   }
 
+  // Os dados vivos, entregues às telas pelo contexto
+  const dadosApp: DadosApp = {
+    canais,
+    epg,
+    indice,
+    playlists,
+    ativaId,
+    ativa,
+    erro,
+    avisoEpg,
+    algumCarregando,
+    algumDoCache,
+    arquivoRef,
+    aoEscolherArquivo,
+    aoSalvarPlaylist: salvarPlaylist,
+    aoRemoverPlaylist: removerPlaylist,
+    aoConectarPlaylist: conectarPlaylist,
+    aoVisivel: carregarTipo,
+  };
+
   return (
-    <HashRouter>
-      <div className="app">
-        <header className="barra">
-          <div className="marca">
-            <img src="./icon.png" alt="" className="marca-icone" />
-            <h1 className="marca-nome">CineBeco IPTV</h1>
-          </div>
-          {import.meta.env.DEV && (
-            <button
-              className="botao botao-arquivo"
-              data-nav
-              onClick={() => arquivoRef.current?.click()}
-            >
-              Abrir arquivo
-            </button>
-          )}
-
-          {algumCarregando && <span className="carregando">Carregando…</span>}
-          {!algumCarregando && algumDoCache && (
-            <span className="carregando">Carregado do cache</span>
-          )}
-          {import.meta.env.DEV && (
-            <input
-              ref={arquivoRef}
-              type="file"
-              accept=".m3u,.m3u8,text/plain"
-              onChange={aoEscolherArquivo}
-              hidden
-            />
-          )}
-        </header>
-
-        {erro && <p className="erro">{erro}</p>}
-        {avisoEpg && <p className="erro">{avisoEpg}</p>}
-
-        <Routes>
-          <Route
-            path="/"
-            element={<Menu indice={indice} totalPlaylists={playlists.length} />}
-          />
-          <Route
-            path="/playlists"
-            element={
-              <Playlists
-                playlists={playlists}
-                ativaId={ativaId}
-                onSalvar={salvarPlaylist}
-                onRemover={removerPlaylist}
-                onConectar={conectarPlaylist}
-              />
-            }
-          />
-          <Route path="/favoritos" element={<TelaFavoritos canais={canais} />} />
-          <Route
-            path="/:secao"
-            element={
-              <RotaSecao
-                canais={canais}
-                epg={epg}
-                indice={indice}
-                aoVisivel={carregarTipo}
-              />
-            }
-          />
-          <Route
-            path="/serie/:id"
-            element={<TelaSerie ativa={ativa} canais={canais} />}
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </div>
-    </HashRouter>
+    <CtxDados.Provider value={dadosApp}>
+      <RouterProvider router={router} />
+    </CtxDados.Provider>
   );
 }

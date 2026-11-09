@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useBlocker, useNavigate } from "react-router-dom";
 import type { Canal, Entrada, Epg } from "./types";
 import Player from "./Player";
 import Logo from "./Logo";
@@ -155,6 +155,31 @@ export default function Painel({ canais, epg }: Props) {
     ? (atual.variantes.find((v) => v.id === varianteId) ?? atual.variantes[0])
     : null;
 
+    // ▶/⏸: o botão acompanha o estado real do vídeo
+  const [tocando, setTocando] = useState(true);
+
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const aoPlay = () => setTocando(true);
+    const aoPause = () => setTocando(false);
+    setTocando(!v.paused);
+    v.addEventListener("play", aoPlay);
+    v.addEventListener("pause", aoPause);
+    return () => {
+      v.removeEventListener("play", aoPlay);
+      v.removeEventListener("pause", aoPause);
+    };
+  }, [variante?.id]);
+
+  // Pausa e retoma de verdade
+  const alternarTocando = useCallback(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    if (v.paused) v.play().catch(() => {});
+    else v.pause();
+  }, []);
+
   function escolher(e: Entrada) {
     setAtual(e);
     setVarianteId(null);
@@ -232,14 +257,30 @@ export default function Painel({ canais, epg }: Props) {
   }, [pendente, segundos]);
 
   // Leva o foco de volta ao canal que está tocando
-  // Leva o foco de volta ao canal que está tocando
   const navegar = useNavigate();
-  const voltarAoPlayer = useCallback(() => {
-    if (!atual) return;
-    window.dispatchEvent(
-      new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })
-    );
-  }, [atual]);
+
+  // Botão Voltar (controle, navegador ou Alt+←) com vídeo aberto: chegava
+  // como navegação de histórico, invisível para o tratamento de teclas —
+  // era o pulo direto ao menu. O bloqueador intercepta, fecha o vídeo e
+  // devolve o foco ao canal na lista.
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation, historyAction }) =>
+      historyAction === "POP" &&
+      atual !== null &&
+      currentLocation.pathname !== nextLocation.pathname
+  );
+
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    blocker.reset(); // fica na seção; o vídeo fechamos nós mesmos
+    if (atual) {
+      window.dispatchEvent(
+        new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })
+      );
+      setAtual(null);
+      setVarianteId(null);
+    }
+  }, [blocker.state]);
 
   useNavegacao(() => {
     if (imersivo || document.fullscreenElement) {
@@ -251,6 +292,9 @@ export default function Painel({ canais, epg }: Props) {
       return true;
     }
     if (atual) {
+      window.dispatchEvent(
+        new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })
+      );
       setAtual(null);
       setVarianteId(null);
       return true;
@@ -369,10 +413,10 @@ export default function Painel({ canais, epg }: Props) {
               <button
                 className="botao botao-play"
                 data-nav
-                onClick={voltarAoPlayer}
-                title="Voltar ao canal em reprodução"
+                onClick={alternarTocando}
+                title={tocando ? "Pausar" : "Continuar"}
               >
-                ▶
+                {tocando ? "⏸" : "▶"}
               </button>
               <button
                 className="botao botao-play"
