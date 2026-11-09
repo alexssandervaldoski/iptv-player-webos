@@ -6,6 +6,7 @@ import type { Canal, Playlist } from "./types";
 import { mensagemDeErro } from "./carregarLista";
 import { useNavegacao } from "./useNavegacao";
 import { gravarRecente } from "./recentes";
+import { useFavoritos } from "./favoritos";
 
 // 75 segundos viram "1:15"; 3700 viram "1:01:40"
 function formatoTempo(segundos: number): string {
@@ -33,6 +34,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
     [canais, serieId]
   );
 
+  const { favoritos, alternar } = useFavoritos();
   const [info, setInfo] = useState<InfoSerie | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
@@ -261,6 +263,8 @@ export default function TelaSerie({ ativa, canais }: Props) {
 
   const nome = info?.nome || doCatalogo?.nome || "Série";
   const capa = info?.capa || doCatalogo?.logo || "";
+  const urlSerie = "xtream-series:" + serieId;
+  const favorita = favoritos.some((f) => f.url === urlSerie);
 
   return (
     <div className="tela-serie">
@@ -269,6 +273,20 @@ export default function TelaSerie({ ativa, canais }: Props) {
           ‹ Voltar
         </button>
         <h2 className="tela-serie-nome">{nome}</h2>
+        <button
+          className={"botao botao-favorito" + (favorita ? " ativo" : "")}
+          data-nav
+          onClick={() =>
+            alternar({
+              url: urlSerie,
+              nome,
+              grupo: info?.genero || doCatalogo?.grupo || "",
+              logo: capa || undefined,
+            })
+          }
+        >
+          {favorita ? "★ Favorito" : "☆ Favoritar"}
+        </button>
       </header>
 
       {carregando && <p className="carregando">Carregando série…</p>}

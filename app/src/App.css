@@ -1367,3 +1367,8 @@ h3 {
   padding: 6px;
   box-sizing: border-box;
 }
+
+/* Favoritar série: alinhado à direita no topo */
+.tela-serie-topo .botao-favorito {
+  margin-left: auto;
+}
