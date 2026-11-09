@@ -1,16 +1,56 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
-import { HashRouter, Navigate, Route, Routes } from "react-router-dom";
+import { HashRouter, Navigate, Route, Routes, useParams } from "react-router-dom";
 import { parseM3U } from "./parseM3U";
-import { baixarEpg, baixarLista, mensagemDeErro } from "./carregarLista";
+import { mensagemDeErro } from "./carregarLista";
 import { gravarAtiva, gravarPlaylists, lerAtiva, lerPlaylists } from "./armazenamento";
-import type { Canal, Epg, Playlist } from "./types";
+import { listaComCache, epgComCache } from "./comCache";
+import { carregarXtream } from "./xtream";
+import type { Canal, Epg, Playlist, Tipo } from "./types";
 import Menu from "./Menu";
 import Secao from "./Secao";
 import Playlists from "./Playlists";
 import TelaFavoritos from "./TelaFavoritos";
 import { criarIndice } from "./indice";
 import "./App.css";
+
+type Situacao = "vazio" | "carregando" | "pronto" | "erro";
+
+// Estado de uma seção (Ao Vivo, Filmes ou Séries)
+interface EstadoTipo {
+  canais: Canal[];
+  situacao: Situacao;
+  doCache: boolean;
+}
+
+function bucketsIniciais(): Record<Tipo, EstadoTipo> {
+  return {
+    aovivo: { canais: [], situacao: "vazio", doCache: false },
+    filmes: { canais: [], situacao: "vazio", doCache: false },
+    series: { canais: [], situacao: "vazio", doCache: false },
+  };
+}
+
+// Rota das seções: quando a seção abre, avisa o App para carregar os dados
+// dela na hora (no modo Xtream, cada seção baixa a sua parte sozinha)
+function RotaSecao(props: {
+  canais: Canal[];
+  epg: Epg | null;
+  indice: ReturnType<typeof criarIndice>;
+  aoVisivel(tipo: Tipo): void;
+}) {
+  const { canais, epg, indice, aoVisivel } = props;
+  const { secao } = useParams();
+  const tipo = secao as Tipo;
+
+  useEffect(() => {
+    if (tipo === "aovivo" || tipo === "filmes" || tipo === "series") {
+      aoVisivel(tipo);
+    }
+  }, [tipo, aoVisivel]);
+
+  return <Secao canais={canais} epg={epg} indice={indice} />;
+}
 
 export default function App() {
   // Playlists salvas no navegador da TV
@@ -23,13 +63,15 @@ export default function App() {
     return lerPlaylists()[0]?.id ?? null;
   });
 
-  const [canais, setCanais] = useState<Canal[]>([]);
+  // Dados por seção: cada uma carrega quando é visitada
+  const [dados, setDados] = useState<Record<Tipo, EstadoTipo>>(bucketsIniciais);
   const [epg, setEpg] = useState<Epg | null>(null);
-  const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState("");
   const [avisoEpg, setAvisoEpg] = useState("");
-  // Mudar este número força o app a baixar a lista de novo
+  // Mudar este número força o app a baixar de novo (botão Atualizar)
   const [recarga, setRecarga] = useState(0);
+  // O guia (EPG) só entra quando há canais ao vivo em cena
+  const [querEpg, setQuerEpg] = useState(false);
 
   const arquivoRef = useRef<HTMLInputElement>(null);
   // Conta as escolhas de arquivo. Serve para descartar downloads que começaram antes.
@@ -39,8 +81,67 @@ export default function App() {
   const urlLista = ativa?.url ?? "";
   const urlEpg = ativa?.epgUrl ?? "";
 
-  // Índice de contagens e nomes: calculado uma vez por carregamento de lista
+  // Espelhos em ref: a carga por seção lê o valor atual sem recriar callbacks
+  const ativaRef = useRef<Playlist | null>(null);
+  ativaRef.current = ativa;
+  const recargaRef = useRef(recarga);
+  recargaRef.current = recarga;
+  const situacaoRef = useRef<Record<Tipo, Situacao>>({
+    aovivo: "vazio",
+    filmes: "vazio",
+    series: "vazio",
+  });
+  const recargaFeitaRef = useRef<Record<Tipo, number>>({ aovivo: 0, filmes: 0, series: 0 });
+
+  const canais = useMemo(
+    () => [...dados.aovivo.canais, ...dados.filmes.canais, ...dados.series.canais],
+    [dados]
+  );
+
+  // Índice de contagens e nomes: recalculado quando os dados mudam
   const indice = useMemo(() => criarIndice(canais), [canais]);
+
+  const algumCarregando = Object.values(dados).some((b) => b.situacao === "carregando");
+  const algumDoCache = Object.values(dados).some((b) => b.doCache);
+
+  // Carrega uma seção no modo Xtream: sob demanda, com cache e sem repetir
+  const carregarTipo = useCallback((tipo: Tipo) => {
+    const ativa = ativaRef.current;
+    if (!ativa || ativa.modo !== "xtream") return;
+
+    // Canais ao vivo precisam do guia; os outros, não
+    if (tipo === "aovivo") setQuerEpg(true);
+
+    const forcar = recargaFeitaRef.current[tipo] !== recargaRef.current;
+    const situacao = situacaoRef.current[tipo];
+    if (!forcar && (situacao === "carregando" || situacao === "pronto")) return;
+    recargaFeitaRef.current[tipo] = recargaRef.current;
+    situacaoRef.current[tipo] = "carregando";
+    setDados((d) => {
+      const novo = { ...d };
+      novo[tipo] = { ...d[tipo], situacao: "carregando" };
+      return novo;
+    });
+
+    carregarXtream(ativa, tipo, forcar)
+      .then(({ canais, doCache }) => {
+        situacaoRef.current[tipo] = "pronto";
+        setDados((d) => {
+          const novo = { ...d };
+          novo[tipo] = { canais, situacao: "pronto", doCache };
+          return novo;
+        });
+      })
+      .catch((e) => {
+        situacaoRef.current[tipo] = "erro";
+        setDados((d) => {
+          const novo = { ...d };
+          novo[tipo] = { canais: [], situacao: "erro", doCache: false };
+          return novo;
+        });
+        setErro(`${ativa.nome}: ${mensagemDeErro(e)}`);
+      });
+  }, []);
 
   // Grava as playlists quando mudam
   useEffect(() => {
@@ -52,51 +153,98 @@ export default function App() {
     gravarAtiva(ativaId);
   }, [ativaId]);
 
-  // Baixa a lista quando a URL muda ou quando o usuário pede para atualizar
+  // Carrega a playlist ativa. Modo URL: a lista inteira de uma vez (com cache).
+  // Modo Xtream: prepara Ao Vivo no arranque; as outras entram quando visitadas.
+  const prevRecargaRef = useRef(0);
+  const recargaListaFeitaRef = useRef(0);
+
   useEffect(() => {
-    if (!urlLista) {
-      setCanais([]);
-      setErro("");
-      setCarregando(false);
-      return;
+    const pediuAtualizar = prevRecargaRef.current !== recarga;
+    prevRecargaRef.current = recarga;
+
+    // Limpa as seções: cada uma volta a carregar quando for vista
+    setDados(bucketsIniciais());
+    situacaoRef.current = { aovivo: "vazio", filmes: "vazio", series: "vazio" };
+    recargaFeitaRef.current = { aovivo: recarga, filmes: recarga, series: recarga };
+    setErro("");
+    setQuerEpg(false);
+
+    if (!urlLista) return;
+
+        if (ativaRef.current?.modo === "url") {
+      // Modo URL: um único download alimenta as três seções
+      const forcar = recarga !== recargaListaFeitaRef.current;
+      recargaListaFeitaRef.current = recarga;
+
+      const estado = (
+        situacao: Situacao,
+        porTipo: Record<Tipo, Canal[]>,
+        doCache: boolean
+      ): Record<Tipo, EstadoTipo> => ({
+        aovivo: { canais: porTipo.aovivo, situacao, doCache },
+        filmes: { canais: porTipo.filmes, situacao, doCache },
+        series: { canais: porTipo.series, situacao, doCache },
+      });
+      const nenhum: Record<Tipo, Canal[]> = { aovivo: [], filmes: [], series: [] };
+
+      situacaoRef.current = { aovivo: "carregando", filmes: "carregando", series: "carregando" };
+      setDados(estado("carregando", nenhum, false));
+      setQuerEpg(true); // o guia entra junto, como sempre foi neste modo
+
+      let cancelado = false;
+      const versaoInicial = versaoArquivoRef.current;
+
+      listaComCache(urlLista, forcar)
+        .then(({ canais, doCache }) => {
+          if (cancelado || versaoInicial !== versaoArquivoRef.current) return;
+          const porTipo: Record<Tipo, Canal[]> = { aovivo: [], filmes: [], series: [] };
+          for (const c of canais) porTipo[c.tipo].push(c);
+          situacaoRef.current = { aovivo: "pronto", filmes: "pronto", series: "pronto" };
+          setDados(estado("pronto", porTipo, doCache));
+        })
+        .catch((e) => {
+          if (cancelado || versaoInicial !== versaoArquivoRef.current) return;
+          situacaoRef.current = { aovivo: "erro", filmes: "erro", series: "erro" };
+          setDados(estado("erro", nenhum, false));
+          setErro(mensagemDeErro(e));
+        });
+
+      return () => {
+        cancelado = true;
+      };
     }
 
-    let cancelado = false;
-    // Se o usuário abrir um arquivo enquanto este download roda, o resultado do download é ignorado
-    const versaoInicial = versaoArquivoRef.current;
-    setCarregando(true);
-    setErro("");
+    // Modo Xtream: Ao Vivo carrega agora; Filmes e Séries quando visitados.
+    // Se o usuário pediu para atualizar, a próxima carga de cada seção
+    // força a rede em vez de usar o cache.
+    if (pediuAtualizar) {
+      recargaFeitaRef.current = {
+        aovivo: recarga - 1,
+        filmes: recarga - 1,
+        series: recarga - 1,
+      };
+    }
+    carregarTipo("aovivo");
+  }, [urlLista, recarga, carregarTipo]);
 
-    baixarLista(urlLista)
-      .then((lista) => {
-        if (!cancelado && versaoInicial === versaoArquivoRef.current) setCanais(lista);
-      })
-      .catch((e) => {
-        if (!cancelado && versaoInicial === versaoArquivoRef.current) {
-          setCanais([]);
-          setErro(mensagemDeErro(e));
-        }
-      })
-      .finally(() => {
-        if (!cancelado) setCarregando(false);
-      });
+  // Guarda a última recarga já baixada pelo guia
+  const recargaEpgFeitaRef = useRef(0);
 
-    // Se a URL mudar antes do download terminar, a resposta antiga é descartada
-    return () => {
-      cancelado = true;
-    };
-  }, [urlLista, recarga]);
-
-  // O guia (EPG) carrega em separado, para não travar a lista
+  // O guia (EPG) entra quando há canais ao vivo em cena: no modo URL junto
+  // com a lista; no modo Xtream, só quando a seção Ao Vivo abre.
+  // Se a rede falhar, aceita a última cópia guardada.
   useEffect(() => {
     setEpg(null);
     setAvisoEpg("");
-    if (!urlEpg) return;
+    if (!urlEpg || !querEpg) return;
 
     let cancelado = false;
-    baixarEpg(urlEpg)
-      .then((guia) => {
-        if (!cancelado) setEpg(guia);
+    const forcar = recarga !== recargaEpgFeitaRef.current;
+    recargaEpgFeitaRef.current = recarga;
+
+    epgComCache(urlEpg, forcar)
+      .then(({ epg }) => {
+        if (!cancelado) setEpg(epg);
       })
       .catch((e) => {
         if (!cancelado) setAvisoEpg("Guia (EPG): " + mensagemDeErro(e));
@@ -105,7 +253,7 @@ export default function App() {
     return () => {
       cancelado = true;
     };
-  }, [urlEpg, recarga]);
+  }, [urlEpg, recarga, querEpg]);
 
   // Adiciona ou atualiza uma playlist. Se não houver ativa, esta passa a ser.
   function salvarPlaylist(p: Playlist) {
@@ -130,7 +278,7 @@ export default function App() {
     else setAtivaId(id);
   }
 
-  // Lê um arquivo M3U escolhido pelo usuário
+  // Lê um arquivo M3U escolhido pelo usuário (o botão só existe em desenvolvimento)
   async function aoEscolherArquivo(e: ChangeEvent<HTMLInputElement>) {
     const input = e.target;
     const arquivo = input.files?.[0];
@@ -139,22 +287,42 @@ export default function App() {
     if (!arquivo) return;
 
     const minha = ++versaoArquivoRef.current;
-    setCarregando(true);
     setErro("");
+    setAvisoEpg("");
+    setQuerEpg(false);
+
+    situacaoRef.current = { aovivo: "carregando", filmes: "carregando", series: "carregando" };
+    setDados({
+      aovivo: { canais: [], situacao: "carregando", doCache: false },
+      filmes: { canais: [], situacao: "carregando", doCache: false },
+      series: { canais: [], situacao: "carregando", doCache: false },
+    });
 
     try {
       const texto = await arquivo.text();
       // Pausa curta para a tela mostrar "Carregando…" antes do processamento
       await new Promise((r) => setTimeout(r, 50));
       const lista = parseM3U(texto);
-      if (minha === versaoArquivoRef.current) setCanais(lista);
+      if (minha !== versaoArquivoRef.current) return;
+
+      const porTipo: Record<Tipo, Canal[]> = { aovivo: [], filmes: [], series: [] };
+      for (const c of lista) porTipo[c.tipo].push(c);
+
+      situacaoRef.current = { aovivo: "pronto", filmes: "pronto", series: "pronto" };
+      setDados({
+        aovivo: { canais: porTipo.aovivo, situacao: "pronto", doCache: false },
+        filmes: { canais: porTipo.filmes, situacao: "pronto", doCache: false },
+        series: { canais: porTipo.series, situacao: "pronto", doCache: false },
+      });
     } catch (err) {
-      if (minha === versaoArquivoRef.current) {
-        setCanais([]);
-        setErro("Não foi possível ler o arquivo: " + mensagemDeErro(err));
-      }
-    } finally {
-      if (minha === versaoArquivoRef.current) setCarregando(false);
+      if (minha !== versaoArquivoRef.current) return;
+      situacaoRef.current = { aovivo: "erro", filmes: "erro", series: "erro" };
+      setDados({
+        aovivo: { canais: [], situacao: "erro", doCache: false },
+        filmes: { canais: [], situacao: "erro", doCache: false },
+        series: { canais: [], situacao: "erro", doCache: false },
+      });
+      setErro("Não foi possível ler o arquivo: " + mensagemDeErro(err));
     }
   }
 
@@ -176,15 +344,18 @@ export default function App() {
             </button>
           )}
 
-          {carregando && <span className="carregando">Carregando…</span>}
+          {algumCarregando && <span className="carregando">Carregando…</span>}
+          {!algumCarregando && algumDoCache && (
+            <span className="carregando">Carregado do cache</span>
+          )}
           {import.meta.env.DEV && (
-          <input
-            ref={arquivoRef}
-            type="file"
-            accept=".m3u,.m3u8,text/plain"
-            onChange={aoEscolherArquivo}
-            hidden
-          />
+            <input
+              ref={arquivoRef}
+              type="file"
+              accept=".m3u,.m3u8,text/plain"
+              onChange={aoEscolherArquivo}
+              hidden
+            />
           )}
         </header>
 
@@ -211,7 +382,14 @@ export default function App() {
           <Route path="/favoritos" element={<TelaFavoritos canais={canais} />} />
           <Route
             path="/:secao"
-            element={<Secao canais={canais} epg={epg} indice={indice} />}
+            element={
+              <RotaSecao
+                canais={canais}
+                epg={epg}
+                indice={indice}
+                aoVisivel={carregarTipo}
+              />
+            }
           />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

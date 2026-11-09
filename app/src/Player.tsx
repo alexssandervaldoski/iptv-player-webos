@@ -107,6 +107,15 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player({ url }, refE
     };
   }, [url]);
 
+  // Séries ainda não abrem por episódios: o detalhe chega na Fase 2
+  if (url.startsWith("xtream-series:")) {
+    return (
+      <p className="vazio">
+        Temporadas e episódios chegam na Fase 2. Por enquanto, só o catálogo.
+      </p>
+    );
+  }
+
   return (
     <>
       <video ref={videoRef} className="video" controls autoPlay playsInline />
