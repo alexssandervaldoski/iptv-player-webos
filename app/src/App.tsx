@@ -28,6 +28,7 @@ import TelaFavoritos from "./TelaFavoritos";
 import TelaSerie from "./TelaSerie";
 import { criarIndice } from "./indice";
 import "./App.css";
+import Buscar from "./Buscar";
 
 type Situacao = "vazio" | "carregando" | "pronto" | "erro";
 
@@ -110,6 +111,17 @@ function RotaSerie() {
   return <TelaSerie ativa={d.ativa} canais={d.canais} />;
 }
 
+function RotaBuscar() {
+  const d = useDados();
+  return (
+    <Buscar
+      canais={d.canais}
+      carregando={d.algumCarregando}
+      aoVisivel={d.aoVisivel}
+    />
+  );
+}
+
 // Rota das seções: quando a seção abre, avisa o App para carregar os dados
 // dela na hora (no modo Xtream, cada seção baixa a sua parte sozinha)
 function RotaSecaoRoteada() {
@@ -182,6 +194,7 @@ const router = createHashRouter([
       { path: "playlists", element: <RotaPlaylists /> },
       { path: "favoritos", element: <RotaFavoritos /> },
       { path: "serie/:id", element: <RotaSerie /> },
+      { path: "buscar", element: <RotaBuscar /> },
       { path: ":secao", element: <RotaSecaoRoteada /> },
       { path: "*", element: <RotaNaoEncontrada /> },
     ],

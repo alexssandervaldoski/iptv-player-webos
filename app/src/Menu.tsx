@@ -33,6 +33,11 @@ export default function Menu({ indice, totalPlaylists }: Props) {
 
   return (
     <main className="menu">
+      <button className="card-menu card-busca" data-nav onClick={() => navigate("/buscar")}>
+        <span className="icone">🔍</span>
+        <strong>Buscar</strong>
+        <span>canais, filmes e séries</span>
+      </button>
       {SECOES.map((s) => (
         <button
           key={s.id}

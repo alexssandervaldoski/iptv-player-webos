@@ -1232,3 +1232,29 @@ h3 {
   text-align: left;
   cursor: pointer;
 }
+
+/* ===== Busca global ===== */
+.buscar-corpo {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 0 24px 24px;
+}
+
+.buscar-blocos {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.buscar-bloco-titulo {
+  font-size: 16px;
+  margin: 0 0 8px;
+  opacity: 0.85;
+}
+
+.buscar-contagem {
+  font-size: 13px;
+  font-weight: 400;
+  opacity: 0.55;
+}

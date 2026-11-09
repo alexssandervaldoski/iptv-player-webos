@@ -59,6 +59,14 @@ export default function Secao({ canais, epg, indice }: Props) {
           >
             ★ Favoritos{favoritosAqui > 0 ? ` (${favoritosAqui})` : ""}
           </NavLink>
+
+          <NavLink
+            to="/buscar"
+            data-nav
+            className={({ isActive }) => "aba" + (isActive ? " ativa" : "")}
+          >
+            🔍 Buscar
+          </NavLink>
         </div>
 
         <span className="contagem">{doTipo.length} itens</span>

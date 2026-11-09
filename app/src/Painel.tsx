@@ -15,6 +15,7 @@ import { qualidade } from "./texto";
 import { useFavoritos } from "./favoritos";
 import { SEGUNDOS_TROCA, pesoFixo } from "./painelUtil";
 import { EVENTO_IR_PARA } from "./ListaVirtual";
+import { consumirPedido } from "./pedidoAbrir";
 import type { Modo } from "./painelUtil";
 
 interface Props {
@@ -273,6 +274,21 @@ export default function Painel({ canais, epg }: Props) {
       setVarianteId(null);
     }
   }, [blocker.state]);
+
+  // Pedido vindo da busca global: quando a lista desta seção estiver em
+  // cena, abre o canal pedido e leva o foco até ele. Espera a seção ter
+  // dados (entradas vazias = ainda carregando) para não desperdiçar o pedido.
+  useEffect(() => {
+    if (entradas.length === 0) return;
+    const id = consumirPedido();
+    if (id === null) return;
+    const alvo = entradas.find((e) => e.id === id);
+    if (!alvo) return;
+    escolher(alvo);
+    window.dispatchEvent(
+      new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + alvo.id })
+    );
+  }, [entradas]);
 
   useNavegacao(() => {
     if (imersivo || document.fullscreenElement) {

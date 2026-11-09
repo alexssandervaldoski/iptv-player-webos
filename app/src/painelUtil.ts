@@ -6,7 +6,7 @@ export const SEGUNDOS_TROCA = 5;
 // Grupos que ficam no topo da primeira coluna, nesta ordem
 const GRUPOS_FIXOS = ["suporte", "suporte base", "suporte tecnico"];
 
-function semAcento(s: string): string {
+export function semAcento(s: string): string {
   return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 }
 
