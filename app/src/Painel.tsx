@@ -51,6 +51,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const [imersivo, setImersivo] = useState(false);
   const [segundosTroca, setSegundosTroca] = useState(lerSegundosTroca);
   const [avisoSeek, setAvisoSeek] = useState("");
+  const [debugTecla, setDebugTecla] = useState("");
   const [faixasLegenda, setFaixasLegenda] = useState(0);
   const [legendaAtiva, setLegendaAtiva] = useState(-1);
 
@@ -63,8 +64,16 @@ export default function Painel({ canais, epg, tipo }: Props) {
     return () => clearInterval(t);
   }, []);
 
+  // Ao entrar na seção, o foco vai ao primeiro botão da coluna de
+  // grupos (Favoritos); sem a coluna, cai no primeiro focável da tela
   useEffect(() => {
-    const t = setTimeout(focarPrimeiro, 50);
+    const t = setTimeout(() => {
+      const grupo = document.querySelector<HTMLElement>(
+        ".coluna-grupos [data-nav]"
+      );
+      if (grupo) grupo.focus({ preventScroll: true });
+      else focarPrimeiro();
+    }, 50);
     return () => clearTimeout(t);
   }, []);
 
@@ -313,27 +322,6 @@ export default function Painel({ canais, epg, tipo }: Props) {
     return () => clearTimeout(t);
   }, [avisoSeek]);
 
-  // Seek ±10s: com vídeo aberto e duração finita (filmes), as setas
-  // horizontais pulam 10s. Ao vivo não tem duração: as setas voltam
-  // à navegação espacial normal.
-  useEffect(() => {
-    if (!atual) return;
-    function aoSeta(e: KeyboardEvent) {
-      const esq = e.key === "ArrowLeft";
-      const dir = e.key === "ArrowRight";
-      if (!esq && !dir) return;
-      const v = videoRef.current;
-      if (!v || !isFinite(v.duration) || v.duration <= 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const alvo = v.currentTime + (dir ? 10 : -10);
-      v.currentTime = Math.max(0, Math.min(v.duration - 1, alvo));
-      setAvisoSeek(esq ? "⏪ 10s" : "10s ⏩");
-    }
-    window.addEventListener("keydown", aoSeta, true);
-    return () => window.removeEventListener("keydown", aoSeta, true);
-  }, [atual]);
-
   // Ajusta os segundos de espera da troca de canal (0 = instantânea)
   function ajustarTroca(delta: number) {
     const novo = Math.min(15, Math.max(0, segundosTroca + delta));
@@ -432,24 +420,60 @@ export default function Painel({ canais, epg, tipo }: Props) {
     return true;
   });
 
-  // CH+/CH- do controle: o webOS moderno envia "ChannelUp"/"ChannelDown",
-  // firmwares antigos usam 427/428 e o PC usa PageUp/PageDown. Cobre os
-  // três formatos.
+  // CH+/CH- com diagnóstico na tela: toda tecla mostra um aviso de 3s
+  // no canto do vídeo (key e código), para ler na TV sem DevTools.
   useEffect(() => {
     function aoTeclar(e: KeyboardEvent) {
       const k = (e.key || "").toLowerCase();
       const avancar =
-        k === "pageup" || k === "channelup" || e.keyCode === 427;
+        k === "pageup" || k === "channelup" || e.keyCode === 427 || e.code === "PageUp";
       const voltar =
-        k === "pagedown" || k === "channeldown" || e.keyCode === 428;
+        k === "pagedown" || k === "channeldown" || e.keyCode === 428 || e.code === "PageDown";
+      if (e.repeat) return;
+      setDebugTecla("tecla: " + (e.key || "?") + " (" + e.keyCode + ")");
+      // Vídeo aberto: ←/→ controlam o vídeo. Filme (duração finita): seek
+      // ±10s. Ao vivo (sem duração): troca de canal, como o controle de
+      // TV faz. Campos de texto não são interceptados (cursor livre).
+      useEffect(() => {
+        if (!atual) return;
+        function aoSeta(e: KeyboardEvent) {
+          const esq = e.key === "ArrowLeft";
+          const dir = e.key === "ArrowRight";
+          if (!esq && !dir) return;
+          const alvo = e.target as HTMLElement | null;
+          if (alvo && (alvo.tagName === "INPUT" || alvo.tagName === "TEXTAREA")) return;
+          const v = videoRef.current;
+          if (!v) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (isFinite(v.duration) && v.duration > 0) {
+            const t = v.currentTime + (dir ? 10 : -10);
+            v.currentTime = Math.max(0, Math.min(v.duration - 1, t));
+            setAvisoSeek(esq ? "⏪ 10s" : "10s ⏩");
+            return;
+          }
+          // Ao vivo: as setas viram CH- / CH+
+          navegarCanal(dir ? 1 : -1);
+        }
+        window.addEventListener("keydown", aoSeta, true);
+        return () => window.removeEventListener("keydown", aoSeta, true);
+      }, [atual, navegarCanal]);
       if (!avancar && !voltar) return;
       if (!atual && !pendente) return;
       e.preventDefault();
+      e.stopPropagation();
       navegarCanal(avancar ? 1 : -1);
     }
-    window.addEventListener("keydown", aoTeclar);
-    return () => window.removeEventListener("keydown", aoTeclar);
+    window.addEventListener("keydown", aoTeclar, true);
+    return () => window.removeEventListener("keydown", aoTeclar, true);
   }, [atual, pendente, navegarCanal]);
+
+  // O aviso de diagnóstico some sozinho
+  useEffect(() => {
+    if (!debugTecla) return;
+    const t = setTimeout(() => setDebugTecla(""), 3000);
+    return () => clearTimeout(t);
+  }, [debugTecla]);
 
   if (canais.length === 0) {
     return (
@@ -549,6 +573,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
                 </div>
               )}
               {avisoSeek && <div className="aviso-seek">{avisoSeek}</div>}
+              {debugTecla && <div className="debug-tecla">{debugTecla}</div>}
             </div>
             <div className="titulo-canal">
               <Logo src={atual.logo} nome={atual.nome} tamanho={56} />

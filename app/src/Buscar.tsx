@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Canal, Entrada, Tipo } from "./types";
 import Logo from "./Logo";
-import Teclado from "./Teclado";
 import { useNavegacao } from "./useNavegacao";
 import { useFocoEspacial, focarPrimeiro } from "./useFocoEspacial";
 import { semAcento } from "./painelUtil";
@@ -32,8 +31,6 @@ export default function Buscar({ canais, carregando, aoVisivel }: Props) {
   const navigate = useNavigate();
   useFocoEspacial();
   const [termo, setTermo] = useState("");
-  const [tecladoAberto, setTecladoAberto] = useState(false);
-  const buscaRef = useRef<HTMLButtonElement>(null);
 
   // A busca cobre as três seções: pede a carga de todas. O App ignora
   // pedidos repetidos, e o cache torna as seguintes instantâneas.
@@ -53,11 +50,6 @@ export default function Buscar({ canais, carregando, aoVisivel }: Props) {
     navigate("/");
     return true;
   });
-
-  function fecharTeclado() {
-    setTecladoAberto(false);
-    setTimeout(() => buscaRef.current?.focus(), 0);
-  }
 
   // Filtra ignorando acentos e separa os achados por seção, agrupando
   // as variantes do mesmo canal (HD/FHD) como no Painel
@@ -105,15 +97,15 @@ export default function Buscar({ canais, carregando, aoVisivel }: Props) {
       </div>
 
       <main className="buscar-corpo">
-        <button
-          ref={buscaRef}
-          className="busca busca-botao"
+        {/* Campo nativo: na TV, o teclado da LG abre automaticamente */}
+        <input
+          type="text"
+          className="busca-input"
           data-nav
-          onClick={() => setTecladoAberto(true)}
-          title="Pesquisar"
-        >
-          {termo ? "🔍 " + termo : "🔍 Canais, filmes e séries"}
-        </button>
+          placeholder="🔍 Canais, filmes e séries"
+          value={termo}
+          onChange={(ev) => setTermo(ev.target.value)}
+        />
 
         {carregando && <p className="carregando">Carregando catálogo…</p>}
 
@@ -154,15 +146,6 @@ export default function Buscar({ canais, carregando, aoVisivel }: Props) {
           ))}
         </div>
       </main>
-
-      {tecladoAberto && (
-        <Teclado
-          titulo="Buscar em tudo"
-          valor={termo}
-          aoMudar={setTermo}
-          onFechar={fecharTeclado}
-        />
-      )}
     </div>
   );
 }

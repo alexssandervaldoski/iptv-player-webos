@@ -16,15 +16,16 @@ export interface ItemCanal {
 }
 
 // Altura de cada linha e cartões por linha, por modo.
-// Pôsteres: 5 colunas de ~178px. Se ficar apertado ou largo, mexa aqui.
+// Pôsteres: 3 colunas de capas grandes (proporção ~2:3 em 1080p).
+// Ainda grande ou pequeno demais? Ajuste aqui.
 const ALTURAS: Record<Modo, number> = {
   lista: 88,
-  poster: 280,
+  poster: 330,
 };
 
 const COLUNAS: Record<Modo, number> = {
   lista: 1,
-  poster: 5,
+  poster: 3,
 };
 
 interface Props {
@@ -174,7 +175,8 @@ export default function ColunaCanais({
 }
 
 // Arte do pôster: mostra o logo; sem logo (ou com erro de carga),
-// mostra as iniciais do nome
+// mostra as iniciais do nome. Sem lazy e sem referer: compatível
+// com o Chromium antigo da TV e com servidores que bloqueiam hotlink
 function PosterArte({ src, nome }: { src: string; nome: string }) {
   const [errou, setErrou] = useState(false);
   if (!src || errou) {
@@ -185,7 +187,7 @@ function PosterArte({ src, nome }: { src: string; nome: string }) {
       className="poster-img"
       src={src}
       alt=""
-      loading="lazy"
+      referrerPolicy="no-referrer"
       onError={() => setErrou(true)}
     />
   );

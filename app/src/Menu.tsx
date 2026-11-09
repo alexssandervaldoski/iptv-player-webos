@@ -139,7 +139,7 @@ export default function Menu({
       <footer className="home-rodape">
         <span>Playlist: {nomePlaylist ?? "nenhuma conectada"}</span>
         <span>{canais.length} itens carregados</span>
-        <span>Versão 2.0.2</span>
+        <span>Versão 2.0.5</span>
       </footer>
     </main>
   );

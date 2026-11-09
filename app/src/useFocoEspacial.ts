@@ -47,7 +47,10 @@ function candidatos(): Candidato[] {
 }
 
 // Distância entre dois elementos, na direção pedida.
-// Vizinhos alinhados no mesmo eixo recebem prioridade.
+// Vizinho alinhado (mesma linha ao ir para os lados, mesma coluna ao
+// ir para cima e para baixo) vence: dentro da banda de alinhamento o
+// desalinhamento quase não conta; fora dela, pesa 8x. É o que impede
+// o cursor de subir ao cabeçalho quando existe item ao lado.
 function distancia(a: DOMRect, b: DOMRect, dir: Direcao): number {
   const dx = b.left + b.width / 2 - (a.left + a.width / 2);
   const dy = b.top + b.height / 2 - (a.top + a.height / 2);
@@ -61,7 +64,10 @@ function distancia(a: DOMRect, b: DOMRect, dir: Direcao): number {
   const principal = horizontal ? Math.abs(dx) : Math.abs(dy);
   const secundario = horizontal ? Math.abs(dy) : Math.abs(dx);
 
-  return principal + secundario * 2;
+  const banda = horizontal ? a.height * 0.75 : a.width * 0.75;
+  if (secundario <= banda) return principal + secundario;
+
+  return principal + secundario * 8;
 }
 
 // Move o foco para o elemento mais próximo na direção. Devolve true se moveu.
