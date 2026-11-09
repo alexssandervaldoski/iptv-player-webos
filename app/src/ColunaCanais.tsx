@@ -6,11 +6,14 @@ import { ROTULO_MODO } from "./painelUtil";
 import type { Modo } from "./painelUtil";
 import ListaVirtual from "./ListaVirtual";
 import Teclado from "./Teclado";
+import { tempoCurto } from "./posicoesFilmes";
 
 // Um item da lista: o canal e o programa que está passando agora
 export interface ItemCanal {
   entrada: Entrada;
   noAr: Programa | null;
+  // Segundos já assistidos do filme (0 = sem posição salva)
+  posicao?: number;
 }
 
 // Altura de cada linha e cartões por linha, por modo.
@@ -115,7 +118,7 @@ export default function ColunaCanais({
           resetKey={chaveLista}
           idDe={(it) => "canal-" + it.entrada.id}
           className={"modo-" + modo}
-          renderizar={({ entrada: e, noAr }, i) =>
+          renderizar={({ entrada: e, noAr, posicao }, i) =>
             modo === "poster" ? (
               <button
                 id={"canal-" + e.id}
@@ -132,6 +135,11 @@ export default function ColunaCanais({
                 {e.variantes.length > 1 && (
                   <span className="poster-selo">
                     {e.variantes.map((v) => qualidade(v.nome) || "?").join(" · ")}
+                  </span>
+                )}
+                {!!posicao && (
+                  <span className="poster-selo poster-selo-tempo">
+                    ▶ {tempoCurto(posicao)}
                   </span>
                 )}
                 <span className="poster-nome">{e.nome}</span>
@@ -152,7 +160,13 @@ export default function ColunaCanais({
                     {e.favorito && <span className="estrela">★ </span>}
                     {e.nome}
                   </span>
-                  {noAr && <small className="epg-linha">▶ {noAr.titulo}</small>}
+                  {posicao ? (
+                    <small className="epg-linha">
+                      ▶ Continuar em {tempoCurto(posicao)}
+                    </small>
+                  ) : noAr ? (
+                    <small className="epg-linha">▶ {noAr.titulo}</small>
+                  ) : null}
                 </span>
 
                 {e.variantes.length > 1 && (

@@ -17,6 +17,7 @@ import { SEGUNDOS_TROCA, pesoFixo } from "./painelUtil";
 import { EVENTO_IR_PARA } from "./ListaVirtual";
 import { consumirPedido } from "./pedidoAbrir";
 import { gravarRecente } from "./recentes";
+import { posicaoDe, gravarPosicao, usePosicoes } from "./posicoesFilmes";
 import type { Modo } from "./painelUtil";
 
 interface Props {
@@ -28,6 +29,7 @@ interface Props {
 export default function Painel({ canais, epg, tipo }: Props) {
   const navigate = useNavigate();
   const { favoritos, alternar } = useFavoritos();
+  const posicoes = usePosicoes();
   useFocoEspacial();
 
   const [grupo, setGrupo] = useState("Todos");
@@ -42,6 +44,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const [pendente, setPendente] = useState<Entrada | null>(null);
   const [segundos, setSegundos] = useState(SEGUNDOS_TROCA);
   const [imersivo, setImersivo] = useState(false);
+
   const videoRef = useRef<HTMLVideoElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
 
@@ -151,7 +154,6 @@ export default function Painel({ canais, epg, tipo }: Props) {
 
   // ▶/⏸: o botão acompanha o estado real do vídeo
   const [tocando, setTocando] = useState(true);
-
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;
@@ -173,6 +175,69 @@ export default function Painel({ canais, epg, tipo }: Props) {
     if (v.paused) v.play().catch(() => {});
     else v.pause();
   }, []);
+
+  // ===== Continuar assistindo (filmes) =====
+  // Retomada: ao abrir um filme com posição salva, salta para o ponto.
+  // Servidores preparam o vídeo com atraso: tenta por até 8 segundos.
+  useEffect(() => {
+    if (tipo !== "filmes" || !variante) return;
+    const salva = posicaoDe(variante.url);
+    if (salva <= 1) return;
+
+    const t = setInterval(() => {
+      const v = videoRef.current;
+      if (!v) return;
+      if (v.readyState >= 1 && isFinite(v.duration) && v.duration > 0) {
+        clearInterval(t);
+        // Nunca salta além do fim (durações erradas de alguns servidores)
+        v.currentTime = Math.min(salva, Math.max(0, v.duration - 5));
+      }
+    }, 250);
+    const pare = setTimeout(() => clearInterval(t), 8000);
+
+    return () => {
+      clearInterval(t);
+      clearTimeout(pare);
+    };
+  }, [variante?.id, tipo]);
+
+  // Gravação: a cada 5s, ao pausar e ao fechar o vídeo. Filme terminado
+  // (ou chegando ao fim) zera o registro.
+  useEffect(() => {
+    if (tipo !== "filmes" || !variante) return;
+    const url = variante.url;
+
+    // Lê o vídeo do ref a cada chamada: usa sempre o elemento atual
+    // e mantém o TypeScript seguro quanto ao nulo.
+    function salvar() {
+      const v = videoRef.current;
+      if (!v) return;
+      if (!isFinite(v.duration) || v.duration <= 0) return;
+      if (v.ended || v.duration - v.currentTime < 5) {
+        gravarPosicao(url, 0);
+      } else if (v.currentTime > 1) {
+        gravarPosicao(url, v.currentTime);
+      }
+    }
+
+    const intervalo = setInterval(salvar, 5000);
+    const aoPausar = () => salvar();
+    const aoTerminar = () => gravarPosicao(url, 0);
+    const v = videoRef.current;
+    if (v) {
+      v.addEventListener("pause", aoPausar);
+      v.addEventListener("ended", aoTerminar);
+    }
+
+    return () => {
+      clearInterval(intervalo);
+      if (v) {
+        v.removeEventListener("pause", aoPausar);
+        v.removeEventListener("ended", aoTerminar);
+      }
+      salvar(); // fecha o vídeo: grava a última posição conhecida
+    };
+  }, [variante?.id, tipo]);
 
   function escolher(e: Entrada) {
     // Item aberto entra nos recentes ("Continuar assistindo" da Home)
@@ -376,10 +441,12 @@ export default function Painel({ canais, epg, tipo }: Props) {
           setGrupo(nome);
         }}
       />
+
       <ColunaCanais
         itens={filtrados.map((e) => ({
           entrada: e,
           noAr: programaAgora(programasDa(e), agora).atual,
+          posicao: posicoes[e.variantes[0]?.url ?? ""] ?? 0,
         }))}
         chaveLista={(soFavoritos ? "F:" : "") + grupoAtual}
         atualId={atual?.id ?? null}
@@ -395,6 +462,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
         aoEscolher={escolher}
         textoVazio={soFavoritos ? "Nenhum favorito nesta seção." : "Nada encontrado"}
       />
+
       <section className="painel coluna-player">
         {atual && variante ? (
           <>

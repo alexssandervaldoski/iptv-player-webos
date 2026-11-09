@@ -1372,3 +1372,10 @@ h3 {
 .tela-serie-topo .botao-favorito {
   margin-left: auto;
 }
+
+/* Selo ▶ Continuar no pôster, logo acima do nome */
+.poster-selo-tempo {
+  top: auto;
+  bottom: 50px;
+  background: rgba(0, 0, 0, 0.7);
+}
