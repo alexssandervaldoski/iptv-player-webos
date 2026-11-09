@@ -13,7 +13,12 @@ import { agruparVariantes } from "./agrupar";
 import { epgIdDe, programaAgora } from "./epg";
 import { qualidade } from "./texto";
 import { useFavoritos } from "./favoritos";
-import { SEGUNDOS_TROCA, pesoFixo, lerSegundosTroca, gravarSegundosTroca } from "./painelUtil";
+import {
+  SEGUNDOS_TROCA,
+  pesoFixo,
+  lerSegundosTroca,
+  gravarSegundosTroca,
+} from "./painelUtil";
 import { EVENTO_IR_PARA } from "./ListaVirtual";
 import { consumirPedido } from "./pedidoAbrir";
 import { gravarRecente } from "./recentes";
@@ -45,7 +50,6 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const [segundos, setSegundos] = useState(SEGUNDOS_TROCA);
   const [imersivo, setImersivo] = useState(false);
   const [segundosTroca, setSegundosTroca] = useState(lerSegundosTroca);
-  const [emTelaCheia, setEmTelaCheia] = useState(false);
   const [avisoSeek, setAvisoSeek] = useState("");
   const [faixasLegenda, setFaixasLegenda] = useState(0);
   const [legendaAtiva, setLegendaAtiva] = useState(-1);
@@ -187,48 +191,6 @@ export default function Painel({ canais, epg, tipo }: Props) {
     else v.pause();
   }, []);
 
-    // Acompanha a tela cheia nativa (para ativar o seek por setas)
-  useEffect(() => {
-    const aoMudar = () => setEmTelaCheia(Boolean(document.fullscreenElement));
-    document.addEventListener("fullscreenchange", aoMudar);
-    return () => document.removeEventListener("fullscreenchange", aoMudar);
-  }, []);
-
-  // Player avançado: nas telas imersiva/tela cheia, as setas pulam ±10s.
-  // Ao vivo não tem seek (sem duração), as setas ficam livres.
-  useEffect(() => {
-    if (!imersivo && !emTelaCheia) return;
-    function aoSeta(e: KeyboardEvent) {
-      const esq = e.key === "ArrowLeft";
-      const dir = e.key === "ArrowRight";
-      if (!esq && !dir) return;
-      const v = videoRef.current;
-      if (!v || !isFinite(v.duration) || v.duration <= 0) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const alvo = v.currentTime + (dir ? 10 : -10);
-      v.currentTime = Math.max(0, Math.min(v.duration - 1, alvo));
-      setAvisoSeek(esq ? "⏪ 10s" : "10s ⏩");
-    }
-    window.addEventListener("keydown", aoSeta, true);
-    return () => window.removeEventListener("keydown", aoSeta, true);
-  }, [imersivo, emTelaCheia]);
-
-  // O aviso de seek desaparece sozinho
-  useEffect(() => {
-    if (!avisoSeek) return;
-    const t = setTimeout(() => setAvisoSeek(""), 900);
-    return () => clearTimeout(t);
-  }, [avisoSeek]);
-
-  // Ajusta os segundos de espera da troca de canal (0 = instantânea)
-  function ajustarTroca(delta: number) {
-    const novo = Math.min(15, Math.max(0, segundosTroca + delta));
-    setSegundosTroca(novo);
-    gravarSegundosTroca(novo);
-    if (pendente) setSegundos(novo);
-  }
-
   // ===== Continuar assistindo (filmes) =====
   // Retomada: ao abrir um filme com posição salva, salta para o ponto.
   // Servidores preparam o vídeo com atraso: tenta por até 8 segundos.
@@ -258,7 +220,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
   // (ou chegando ao fim) zera o registro.
   useEffect(() => {
     if (tipo !== "filmes" || !variante) return;
-    const url = variante.url;
+       const url = variante.url;
 
     // Lê o vídeo do ref a cada chamada: usa sempre o elemento atual
     // e mantém o TypeScript seguro quanto ao nulo.
@@ -343,6 +305,42 @@ export default function Painel({ canais, epg, tipo }: Props) {
       // ignora
     }
   }, []);
+
+  // O aviso de seek desaparece sozinho
+  useEffect(() => {
+    if (!avisoSeek) return;
+    const t = setTimeout(() => setAvisoSeek(""), 900);
+    return () => clearTimeout(t);
+  }, [avisoSeek]);
+
+  // Seek ±10s: com vídeo aberto e duração finita (filmes), as setas
+  // horizontais pulam 10s. Ao vivo não tem duração: as setas voltam
+  // à navegação espacial normal.
+  useEffect(() => {
+    if (!atual) return;
+    function aoSeta(e: KeyboardEvent) {
+      const esq = e.key === "ArrowLeft";
+      const dir = e.key === "ArrowRight";
+      if (!esq && !dir) return;
+      const v = videoRef.current;
+      if (!v || !isFinite(v.duration) || v.duration <= 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const alvo = v.currentTime + (dir ? 10 : -10);
+      v.currentTime = Math.max(0, Math.min(v.duration - 1, alvo));
+      setAvisoSeek(esq ? "⏪ 10s" : "10s ⏩");
+    }
+    window.addEventListener("keydown", aoSeta, true);
+    return () => window.removeEventListener("keydown", aoSeta, true);
+  }, [atual]);
+
+  // Ajusta os segundos de espera da troca de canal (0 = instantânea)
+  function ajustarTroca(delta: number) {
+    const novo = Math.min(15, Math.max(0, segundosTroca + delta));
+    setSegundosTroca(novo);
+    gravarSegundosTroca(novo);
+    if (pendente) setSegundos(novo);
+  }
 
   // CH+ e CH-: prepara o próximo canal e espera a confirmação
   const navegarCanal = useCallback(
@@ -434,10 +432,16 @@ export default function Painel({ canais, epg, tipo }: Props) {
     return true;
   });
 
+  // CH+/CH- do controle: o webOS moderno envia "ChannelUp"/"ChannelDown",
+  // firmwares antigos usam 427/428 e o PC usa PageUp/PageDown. Cobre os
+  // três formatos.
   useEffect(() => {
     function aoTeclar(e: KeyboardEvent) {
-      const avancar = e.key === "PageUp" || e.keyCode === 427;
-      const voltar = e.key === "PageDown" || e.keyCode === 428;
+      const k = (e.key || "").toLowerCase();
+      const avancar =
+        k === "pageup" || k === "channelup" || e.keyCode === 427;
+      const voltar =
+        k === "pagedown" || k === "channeldown" || e.keyCode === 428;
       if (!avancar && !voltar) return;
       if (!atual && !pendente) return;
       e.preventDefault();
@@ -461,7 +465,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
     ? filtrados.findIndex((x) => x.id === pendente.id)
     : -1;
 
-    if (imersivo && atual && variante) {
+  if (imersivo && atual && variante) {
     return (
       <div className="modo-imersivo">
         <Player ref={videoRef} key={variante.id} url={variante.url} />
@@ -544,6 +548,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
                   <Player url={pendente.variantes[0].url} silencioso />
                 </div>
               )}
+              {avisoSeek && <div className="aviso-seek">{avisoSeek}</div>}
             </div>
             <div className="titulo-canal">
               <Logo src={atual.logo} nome={atual.nome} tamanho={56} />
@@ -567,7 +572,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
               >
                 ⛶
               </button>
-                            {faixasLegenda > 0 && (
+              {faixasLegenda > 0 && (
                 <button
                   className={"botao botao-play" + (legendaAtiva >= 0 ? " ativo" : "")}
                   data-nav

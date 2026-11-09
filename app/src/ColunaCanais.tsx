@@ -1,14 +1,13 @@
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { Entrada, Programa } from "./types";
 import Logo from "./Logo";
 import { qualidade } from "./texto";
 import { ROTULO_MODO } from "./painelUtil";
 import type { Modo } from "./painelUtil";
 import ListaVirtual from "./ListaVirtual";
-import Teclado from "./Teclado";
 import { tempoCurto } from "./posicoesFilmes";
 
-// Um item da lista: o canal e o programa que está passando agora
+// Um item da lista: o canal, o programa no ar e a posição do filme
 export interface ItemCanal {
   entrada: Entrada;
   noAr: Programa | null;
@@ -20,7 +19,7 @@ export interface ItemCanal {
 // Pôsteres: 5 colunas de ~178px. Se ficar apertado ou largo, mexa aqui.
 const ALTURAS: Record<Modo, number> = {
   lista: 88,
-  poster: 500,
+  poster: 280,
 };
 
 const COLUNAS: Record<Modo, number> = {
@@ -63,15 +62,6 @@ export default function ColunaCanais({
   aoAbrirSerie,
   textoVazio,
 }: Props) {
-  const [tecladoAberto, setTecladoAberto] = useState(false);
-  const buscaRef = useRef<HTMLButtonElement>(null);
-
-  // Fecha o teclado e devolve o foco à própria busca
-  function fecharTeclado() {
-    setTecladoAberto(false);
-    setTimeout(() => buscaRef.current?.focus(), 0);
-  }
-
   // Séries do catálogo abrem a tela delas; o resto vai ao player
   function abrirEntrada(e: Entrada) {
     const u = e.variantes[0]?.url ?? "";
@@ -84,15 +74,15 @@ export default function ColunaCanais({
 
   return (
     <section className="coluna coluna-canais">
-      <button
-        ref={buscaRef}
-        className="busca busca-botao"
+      {/* Campo nativo: na TV, o teclado da LG abre automaticamente */}
+      <input
+        type="text"
+        className="busca-input"
         data-nav
-        onClick={() => setTecladoAberto(true)}
-        title="Pesquisar"
-      >
-        {busca ? "🔍 " + busca : "🔍 Pesquisar"}
-      </button>
+        placeholder="🔍 Pesquisar"
+        value={busca}
+        onChange={(ev) => aoDigitarBusca(ev.target.value)}
+      />
 
       <div className="opcoes">
         <button className="botao" data-nav onClick={aoAlternarAgrupar}>
@@ -177,15 +167,6 @@ export default function ColunaCanais({
               </button>
             )
           }
-        />
-      )}
-
-      {tecladoAberto && (
-        <Teclado
-          titulo="Pesquisar"
-          valor={busca}
-          aoMudar={aoDigitarBusca}
-          onFechar={fecharTeclado}
         />
       )}
     </section>
