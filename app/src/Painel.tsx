@@ -3,7 +3,6 @@ import { useBlocker, useNavigate } from "react-router-dom";
 import type { Canal, Entrada, Epg, Tipo } from "./types";
 import Player from "./Player";
 import Logo from "./Logo";
-import OverlayCanal from "./OverlayCanal";
 import ColunaGrupos from "./ColunaGrupos";
 import ColunaCanais from "./ColunaCanais";
 import BlocoEpg from "./BlocoEpg";
@@ -13,17 +12,12 @@ import { agruparVariantes } from "./agrupar";
 import { epgIdDe, programaAgora } from "./epg";
 import { qualidade } from "./texto";
 import { useFavoritos } from "./favoritos";
-import {
-  SEGUNDOS_TROCA,
-  pesoFixo,
-  lerSegundosTroca,
-  gravarSegundosTroca,
-} from "./painelUtil";
+import { pesoFixo } from "./painelUtil";
+import type { Modo } from "./painelUtil";
 import { EVENTO_IR_PARA } from "./ListaVirtual";
 import { consumirPedido } from "./pedidoAbrir";
 import { gravarRecente } from "./recentes";
 import { posicaoDe, gravarPosicao, usePosicoes } from "./posicoesFilmes";
-import type { Modo } from "./painelUtil";
 
 interface Props {
   canais: Canal[];
@@ -46,12 +40,8 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const [atual, setAtual] = useState<Entrada | null>(null);
   const [varianteId, setVarianteId] = useState<number | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
-  const [pendente, setPendente] = useState<Entrada | null>(null);
-  const [segundos, setSegundos] = useState(SEGUNDOS_TROCA);
   const [imersivo, setImersivo] = useState(false);
-  const [segundosTroca, setSegundosTroca] = useState(lerSegundosTroca);
   const [avisoSeek, setAvisoSeek] = useState("");
-  const [debugTecla, setDebugTecla] = useState("");
   const [faixasLegenda, setFaixasLegenda] = useState(0);
   const [legendaAtiva, setLegendaAtiva] = useState(-1);
 
@@ -68,10 +58,10 @@ export default function Painel({ canais, epg, tipo }: Props) {
   // grupos (Favoritos); sem a coluna, cai no primeiro focável da tela
   useEffect(() => {
     const t = setTimeout(() => {
-      const grupo = document.querySelector<HTMLElement>(
+      const grupoEl = document.querySelector<HTMLElement>(
         ".coluna-grupos [data-nav]"
       );
-      if (grupo) grupo.focus({ preventScroll: true });
+      if (grupoEl) grupoEl.focus({ preventScroll: true });
       else focarPrimeiro();
     }, 50);
     return () => clearTimeout(t);
@@ -85,8 +75,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const entradas = useMemo(() => {
     const base = agruparVariantes(canais, agrupar);
     // Escudo contra entradas repetidas (alguns servidores devolvem o
-    // mesmo filme mais de uma vez): uma linha por id. Ids repetidos
-    // também bagunçam o foco, porque o getElementById acha só o primeiro.
+    // mesmo filme mais de uma vez): uma linha por id
     const vistas = new Set<number>();
     const unicas = base.filter((e) => {
       if (vistas.has(e.id)) return false;
@@ -200,7 +189,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
     else v.pause();
   }, []);
 
-  // ===== Continuar assistindo (filmes) =====
+    // ===== Continuar assistindo (filmes) =====
   // Retomada: ao abrir um filme com posição salva, salta para o ponto.
   // Servidores preparam o vídeo com atraso: tenta por até 8 segundos.
   useEffect(() => {
@@ -229,10 +218,8 @@ export default function Painel({ canais, epg, tipo }: Props) {
   // (ou chegando ao fim) zera o registro.
   useEffect(() => {
     if (tipo !== "filmes" || !variante) return;
-       const url = variante.url;
+    const url = variante.url;
 
-    // Lê o vídeo do ref a cada chamada: usa sempre o elemento atual
-    // e mantém o TypeScript seguro quanto ao nulo.
     function salvar() {
       const v = videoRef.current;
       if (!v) return;
@@ -269,14 +256,12 @@ export default function Painel({ canais, epg, tipo }: Props) {
     if (url) gravarRecente({ url, nome: e.nome, grupo: e.grupo, logo: e.logo });
     setAtual(e);
     setVarianteId(null);
-    setPendente(null);
   }
 
   function alternarAgrupar() {
     setAgrupar((a) => !a);
     setAtual(null);
     setVarianteId(null);
-    setPendente(null);
   }
 
   function proximoModo() {
@@ -322,40 +307,29 @@ export default function Painel({ canais, epg, tipo }: Props) {
     return () => clearTimeout(t);
   }, [avisoSeek]);
 
-  // Ajusta os segundos de espera da troca de canal (0 = instantânea)
-  function ajustarTroca(delta: number) {
-    const novo = Math.min(15, Math.max(0, segundosTroca + delta));
-    setSegundosTroca(novo);
-    gravarSegundosTroca(novo);
-    if (pendente) setSegundos(novo);
-  }
-
-  // CH+ e CH-: prepara o próximo canal e espera a confirmação
-  const navegarCanal = useCallback(
-    (direcao: 1 | -1) => {
-      const base = pendente ?? atual;
-      if (!base) return;
-      const i = filtrados.findIndex((x) => x.id === base.id);
-      if (i < 0) return;
-      const alvo = filtrados[i + direcao];
-      if (!alvo) return;
-      setPendente(alvo);
-      setSegundos(segundosTroca);
-    },
-    [pendente, atual, filtrados, segundosTroca]
-  );
-
+  // Seek ±10s (forma da 2.0.6, a que funcionou na TV): com um filme
+  // aberto (duração finita), ←/→ pulam 10s. Ao vivo não tem duração:
+  // as setas voltam à navegação espacial da lista. Dentro de campo de
+  // texto, as setas seguem sendo do cursor.
   useEffect(() => {
-    if (!pendente) return;
-    if (segundos <= 0) {
-      escolher(pendente);
-      return;
+    if (!atual) return;
+    function aoSeta(e: KeyboardEvent) {
+      const esq = e.key === "ArrowLeft";
+      const dir = e.key === "ArrowRight";
+      if (!esq && !dir) return;
+      const alvo = e.target as HTMLElement | null;
+      if (alvo && (alvo.tagName === "INPUT" || alvo.tagName === "TEXTAREA")) return;
+      const v = videoRef.current;
+      if (!v || !isFinite(v.duration) || v.duration <= 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const ponto = v.currentTime + (dir ? 10 : -10);
+      v.currentTime = Math.max(0, Math.min(v.duration - 1, ponto));
+      setAvisoSeek(esq ? "⏪ 10s" : "10s ⏩");
     }
-    const t = setTimeout(() => setSegundos((s) => s - 1), 1000);
-    return () => clearTimeout(t);
-  }, [pendente, segundos]);
-
-  const navegar = useNavigate();
+    window.addEventListener("keydown", aoSeta, true);
+    return () => window.removeEventListener("keydown", aoSeta, true);
+  }, [atual]);
 
   // Botão Voltar (controle, navegador ou Alt+←) com vídeo aberto: chegava
   // como navegação de histórico, invisível para o tratamento de teclas —
@@ -371,10 +345,6 @@ export default function Painel({ canais, epg, tipo }: Props) {
   useEffect(() => {
     if (blocker.state !== "blocked") return;
     blocker.reset(); // fica na seção; o vídeo fechamos nós mesmos
-    if (pendente) {
-      setPendente(null);
-      return;
-    }
     if (atual) {
       window.dispatchEvent(
         new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })
@@ -404,10 +374,6 @@ export default function Painel({ canais, epg, tipo }: Props) {
       sairTelaCheia();
       return true;
     }
-    if (pendente) {
-      setPendente(null);
-      return true;
-    }
     if (atual) {
       window.dispatchEvent(
         new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })
@@ -420,61 +386,6 @@ export default function Painel({ canais, epg, tipo }: Props) {
     return true;
   });
 
-  // CH+/CH- com diagnóstico na tela: toda tecla mostra um aviso de 3s
-  // no canto do vídeo (key e código), para ler na TV sem DevTools.
-  useEffect(() => {
-    function aoTeclar(e: KeyboardEvent) {
-      const k = (e.key || "").toLowerCase();
-      const avancar =
-        k === "pageup" || k === "channelup" || e.keyCode === 427 || e.code === "PageUp";
-      const voltar =
-        k === "pagedown" || k === "channeldown" || e.keyCode === 428 || e.code === "PageDown";
-      if (e.repeat) return;
-      setDebugTecla("tecla: " + (e.key || "?") + " (" + e.keyCode + ")");
-      // Vídeo aberto: ←/→ controlam o vídeo. Filme (duração finita): seek
-      // ±10s. Ao vivo (sem duração): troca de canal, como o controle de
-      // TV faz. Campos de texto não são interceptados (cursor livre).
-      useEffect(() => {
-        if (!atual) return;
-        function aoSeta(e: KeyboardEvent) {
-          const esq = e.key === "ArrowLeft";
-          const dir = e.key === "ArrowRight";
-          if (!esq && !dir) return;
-          const alvo = e.target as HTMLElement | null;
-          if (alvo && (alvo.tagName === "INPUT" || alvo.tagName === "TEXTAREA")) return;
-          const v = videoRef.current;
-          if (!v) return;
-          e.preventDefault();
-          e.stopPropagation();
-          if (isFinite(v.duration) && v.duration > 0) {
-            const t = v.currentTime + (dir ? 10 : -10);
-            v.currentTime = Math.max(0, Math.min(v.duration - 1, t));
-            setAvisoSeek(esq ? "⏪ 10s" : "10s ⏩");
-            return;
-          }
-          // Ao vivo: as setas viram CH- / CH+
-          navegarCanal(dir ? 1 : -1);
-        }
-        window.addEventListener("keydown", aoSeta, true);
-        return () => window.removeEventListener("keydown", aoSeta, true);
-      }, [atual, navegarCanal]);
-      if (!avancar && !voltar) return;
-      if (!atual && !pendente) return;
-      e.preventDefault();
-      e.stopPropagation();
-      navegarCanal(avancar ? 1 : -1);
-    }
-    window.addEventListener("keydown", aoTeclar, true);
-    return () => window.removeEventListener("keydown", aoTeclar, true);
-  }, [atual, pendente, navegarCanal]);
-
-  // O aviso de diagnóstico some sozinho
-  useEffect(() => {
-    if (!debugTecla) return;
-    const t = setTimeout(() => setDebugTecla(""), 3000);
-    return () => clearTimeout(t);
-  }, [debugTecla]);
-
   if (canais.length === 0) {
     return (
       <p className="vazio">
@@ -485,9 +396,6 @@ export default function Painel({ canais, epg, tipo }: Props) {
 
   const prog = atual ? programaAgora(programasDa(atual), agora) : null;
   const favoritoAtual = variante ? urlsFavoritas.has(variante.url) : false;
-  const indicePendente = pendente
-    ? filtrados.findIndex((x) => x.id === pendente.id)
-    : -1;
 
   if (imersivo && atual && variante) {
     return (
@@ -540,7 +448,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
         aoAlternarAgrupar={alternarAgrupar}
         aoAlternarOrdenar={() => setOrdenar((o) => !o)}
         aoTrocarModo={proximoModo}
-        aoAbrirSerie={(idSerie) => navegar("/serie/" + idSerie)}
+        aoAbrirSerie={(idSerie) => navigate("/serie/" + idSerie)}
         aoEscolher={escolher}
         textoVazio={soFavoritos ? "Nenhum favorito nesta seção." : "Nada encontrado"}
       />
@@ -556,24 +464,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
                 aoLegendas={setFaixasLegenda}
                 legenda={legendaAtiva}
               />
-              {pendente && (
-                <OverlayCanal
-                  atual={atual}
-                  pendente={pendente}
-                  segundos={segundos}
-                  total={filtrados.length}
-                  indice={indicePendente}
-                  onConfirmar={() => escolher(pendente)}
-                  onCancelar={() => setPendente(null)}
-                />
-              )}
-              {pendente && pendente.variantes[0] && (
-                <div className="preload-canal" aria-hidden="true">
-                  <Player url={pendente.variantes[0].url} silencioso />
-                </div>
-              )}
               {avisoSeek && <div className="aviso-seek">{avisoSeek}</div>}
-              {debugTecla && <div className="debug-tecla">{debugTecla}</div>}
             </div>
             <div className="titulo-canal">
               <Logo src={atual.logo} nome={atual.nome} tamanho={56} />
@@ -587,7 +478,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
                 onClick={alternarTocando}
                 title={tocando ? "Pausar" : "Continuar"}
               >
-                {tocando ? "⏸" : "▶"}
+                {tocando ? "⏸️" : "▶️"}
               </button>
               <button
                 className="botao botao-play"
@@ -609,25 +500,6 @@ export default function Painel({ canais, epg, tipo }: Props) {
                   CC{legendaAtiva >= 0 ? " " + (legendaAtiva + 1) : ""}
                 </button>
               )}
-              <div className="troca-tempo">
-                <button
-                  className="botao botao-mini"
-                  data-nav
-                  onClick={() => ajustarTroca(-1)}
-                  title="Menos espera ao trocar"
-                >
-                  −
-                </button>
-                <span title="Espera antes de trocar de canal">⏱ {segundosTroca}s</span>
-                <button
-                  className="botao botao-mini"
-                  data-nav
-                  onClick={() => ajustarTroca(1)}
-                  title="Mais espera ao trocar"
-                >
-                  +
-                </button>
-              </div>
               <button
                 className={"botao botao-favorito" + (favoritoAtual ? " ativo" : "")}
                 data-nav

@@ -170,15 +170,26 @@ export default function Playlists({
       ? montarEpgXtream(editando.host, editando.usuario, editando.senha)
       : "";
 
-  // Campo de texto nativo: o teclado da LG abre sozinho ao focar
-  function campoTexto(campo: Campo, valor: string, primeira?: boolean) {
+  // Prévia mascarada: cobre a senha onde ela aparece no endereço gerado
+  function esconderSenha(texto: string): string {
+    if (!editando?.senha) return texto;
+    return texto.split(editando.senha).join("••••••");
+  }
+
+    // Campo de texto nativo: o teclado da LG abre sozinho ao focar
+  function campoTexto(
+    campo: Campo,
+    valor: string,
+    primeira?: boolean,
+    tipo: "text" | "password" = "text"
+  ) {
     return (
       <label className="campo">
         <span>{ROTULO_CAMPO[campo]}</span>
         <input
           id={"campo-" + campo}
           ref={primeira ? primeiroCampoRef : undefined}
-          type="text"
+          type={tipo}
           className="entrada"
           data-nav
           placeholder={EXEMPLO_CAMPO[campo]}
@@ -221,15 +232,15 @@ export default function Playlists({
             <>
               {campoTexto("host", editando.host)}
               {campoTexto("usuario", editando.usuario)}
-              {campoTexto("senha", editando.senha)}
+              {campoTexto("senha", editando.senha, undefined, "password")}
               {previa && (
                 <div className="previa">
                   <span className="previa-rotulo">Endereço gerado</span>
-                  <code className="previa-url">{previa}</code>
+                  <code className="previa-url">{esconderSenha(previa)}</code>
                   {previaEpg && (
                     <>
                       <span className="previa-rotulo">Guia de programação</span>
-                      <code className="previa-url">{previaEpg}</code>
+                      <code className="previa-url">{esconderSenha(previaEpg)}</code>
                     </>
                   )}
                 </div>

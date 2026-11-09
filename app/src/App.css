@@ -264,13 +264,15 @@ h1, h2, h3 { color: var(--texto-forte); margin: 0; }
 /*.home-grade { flex: none; grid-template-rows: 140px 140px; }*/
 
 /* ===== HOME v3: grade de área fixa, respiros e nada cortado ===== */
+/*
 .app { gap: 16px; }
 .menu { gap: 16px; padding-top: 2px; padding-bottom: 12px; }
 .home-grade {
   flex: none;
-  height: min(1000px, 64vh); /* altura total da área do grid: ajuste aqui */
-  grid-template-rows: 1fr 1fr;
+  /*height: min(2100px, 100vh);*/ /* altura total da área do grid: ajuste aqui */
+  /*grid-template-rows: 1fr 1fr;*/
   padding: 14px;            /* margem interna: cards não encostam nas bordas */
   box-sizing: border-box;
   gap: 14px;
 }
+*/
