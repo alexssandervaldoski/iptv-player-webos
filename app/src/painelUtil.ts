@@ -3,6 +3,31 @@
 // Segundos de confirmação antes de trocar de canal (CH+ / CH-)
 export const SEGUNDOS_TROCA = 5;
 
+// Espera configurável: guardada no armazenamento do navegador/TV
+const CHAVE_SEG_TROCA = "cinebeco:segundosTroca";
+const MIN_SEG_TROCA = 0;
+const MAX_SEG_TROCA = 15;
+
+export function lerSegundosTroca(): number {
+  try {
+    const bruto = localStorage.getItem(CHAVE_SEG_TROCA);
+    if (!bruto) return SEGUNDOS_TROCA;
+    const n = Number(bruto);
+    if (!isFinite(n)) return SEGUNDOS_TROCA;
+    return Math.min(MAX_SEG_TROCA, Math.max(MIN_SEG_TROCA, Math.round(n)));
+  } catch {
+    return SEGUNDOS_TROCA;
+  }
+}
+
+export function gravarSegundosTroca(seg: number): void {
+  try {
+    localStorage.setItem(CHAVE_SEG_TROCA, String(seg));
+  } catch {
+    // armazenamento cheio ou bloqueado: ignora
+  }
+}
+
 // Grupos que ficam no topo da primeira coluna, nesta ordem
 const GRUPOS_FIXOS = ["suporte", "suporte base", "suporte tecnico"];
 

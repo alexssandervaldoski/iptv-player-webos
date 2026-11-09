@@ -13,7 +13,7 @@ import { agruparVariantes } from "./agrupar";
 import { epgIdDe, programaAgora } from "./epg";
 import { qualidade } from "./texto";
 import { useFavoritos } from "./favoritos";
-import { SEGUNDOS_TROCA, pesoFixo } from "./painelUtil";
+import { SEGUNDOS_TROCA, pesoFixo, lerSegundosTroca, gravarSegundosTroca } from "./painelUtil";
 import { EVENTO_IR_PARA } from "./ListaVirtual";
 import { consumirPedido } from "./pedidoAbrir";
 import { gravarRecente } from "./recentes";
@@ -44,6 +44,11 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const [pendente, setPendente] = useState<Entrada | null>(null);
   const [segundos, setSegundos] = useState(SEGUNDOS_TROCA);
   const [imersivo, setImersivo] = useState(false);
+  const [segundosTroca, setSegundosTroca] = useState(lerSegundosTroca);
+  const [emTelaCheia, setEmTelaCheia] = useState(false);
+  const [avisoSeek, setAvisoSeek] = useState("");
+  const [faixasLegenda, setFaixasLegenda] = useState(0);
+  const [legendaAtiva, setLegendaAtiva] = useState(-1);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
@@ -152,6 +157,12 @@ export default function Painel({ canais, epg, tipo }: Props) {
     ? (atual.variantes.find((v) => v.id === varianteId) ?? atual.variantes[0])
     : null;
 
+  // Ao trocar de vídeo, zera as legendas
+  useEffect(() => {
+    setFaixasLegenda(0);
+    setLegendaAtiva(-1);
+  }, [variante?.id]);
+
   // ▶/⏸: o botão acompanha o estado real do vídeo
   const [tocando, setTocando] = useState(true);
   useEffect(() => {
@@ -175,6 +186,48 @@ export default function Painel({ canais, epg, tipo }: Props) {
     if (v.paused) v.play().catch(() => {});
     else v.pause();
   }, []);
+
+    // Acompanha a tela cheia nativa (para ativar o seek por setas)
+  useEffect(() => {
+    const aoMudar = () => setEmTelaCheia(Boolean(document.fullscreenElement));
+    document.addEventListener("fullscreenchange", aoMudar);
+    return () => document.removeEventListener("fullscreenchange", aoMudar);
+  }, []);
+
+  // Player avançado: nas telas imersiva/tela cheia, as setas pulam ±10s.
+  // Ao vivo não tem seek (sem duração), as setas ficam livres.
+  useEffect(() => {
+    if (!imersivo && !emTelaCheia) return;
+    function aoSeta(e: KeyboardEvent) {
+      const esq = e.key === "ArrowLeft";
+      const dir = e.key === "ArrowRight";
+      if (!esq && !dir) return;
+      const v = videoRef.current;
+      if (!v || !isFinite(v.duration) || v.duration <= 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const alvo = v.currentTime + (dir ? 10 : -10);
+      v.currentTime = Math.max(0, Math.min(v.duration - 1, alvo));
+      setAvisoSeek(esq ? "⏪ 10s" : "10s ⏩");
+    }
+    window.addEventListener("keydown", aoSeta, true);
+    return () => window.removeEventListener("keydown", aoSeta, true);
+  }, [imersivo, emTelaCheia]);
+
+  // O aviso de seek desaparece sozinho
+  useEffect(() => {
+    if (!avisoSeek) return;
+    const t = setTimeout(() => setAvisoSeek(""), 900);
+    return () => clearTimeout(t);
+  }, [avisoSeek]);
+
+  // Ajusta os segundos de espera da troca de canal (0 = instantânea)
+  function ajustarTroca(delta: number) {
+    const novo = Math.min(15, Math.max(0, segundosTroca + delta));
+    setSegundosTroca(novo);
+    gravarSegundosTroca(novo);
+    if (pendente) setSegundos(novo);
+  }
 
   // ===== Continuar assistindo (filmes) =====
   // Retomada: ao abrir um filme com posição salva, salta para o ponto.
@@ -301,9 +354,9 @@ export default function Painel({ canais, epg, tipo }: Props) {
       const alvo = filtrados[i + direcao];
       if (!alvo) return;
       setPendente(alvo);
-      setSegundos(SEGUNDOS_TROCA);
+      setSegundos(segundosTroca);
     },
-    [pendente, atual, filtrados]
+    [pendente, atual, filtrados, segundosTroca]
   );
 
   useEffect(() => {
@@ -408,14 +461,15 @@ export default function Painel({ canais, epg, tipo }: Props) {
     ? filtrados.findIndex((x) => x.id === pendente.id)
     : -1;
 
-  if (imersivo && atual && variante) {
+    if (imersivo && atual && variante) {
     return (
       <div className="modo-imersivo">
-        <Player key={variante.id} url={variante.url} />
+        <Player ref={videoRef} key={variante.id} url={variante.url} />
         <div className="imersivo-info">
           <strong>{atual.nome}</strong>
           <span>{atual.grupo}</span>
         </div>
+        {avisoSeek && <div className="aviso-seek">{avisoSeek}</div>}
         <button className="botao imersivo-sair" data-nav onClick={sairTelaCheia}>
           ✕ Sair
         </button>
@@ -467,7 +521,13 @@ export default function Painel({ canais, epg, tipo }: Props) {
         {atual && variante ? (
           <>
             <div className="area-video" ref={areaRef}>
-              <Player ref={videoRef} key={variante.id} url={variante.url} />
+              <Player
+                ref={videoRef}
+                key={variante.id}
+                url={variante.url}
+                aoLegendas={setFaixasLegenda}
+                legenda={legendaAtiva}
+              />
               {pendente && (
                 <OverlayCanal
                   atual={atual}
@@ -478,6 +538,11 @@ export default function Painel({ canais, epg, tipo }: Props) {
                   onConfirmar={() => escolher(pendente)}
                   onCancelar={() => setPendente(null)}
                 />
+              )}
+              {pendente && pendente.variantes[0] && (
+                <div className="preload-canal" aria-hidden="true">
+                  <Player url={pendente.variantes[0].url} silencioso />
+                </div>
               )}
             </div>
             <div className="titulo-canal">
@@ -502,6 +567,37 @@ export default function Painel({ canais, epg, tipo }: Props) {
               >
                 ⛶
               </button>
+                            {faixasLegenda > 0 && (
+                <button
+                  className={"botao botao-play" + (legendaAtiva >= 0 ? " ativo" : "")}
+                  data-nav
+                  onClick={() =>
+                    setLegendaAtiva((l) => (l + 1 >= faixasLegenda ? -1 : l + 1))
+                  }
+                  title="Legendas"
+                >
+                  CC{legendaAtiva >= 0 ? " " + (legendaAtiva + 1) : ""}
+                </button>
+              )}
+              <div className="troca-tempo">
+                <button
+                  className="botao botao-mini"
+                  data-nav
+                  onClick={() => ajustarTroca(-1)}
+                  title="Menos espera ao trocar"
+                >
+                  −
+                </button>
+                <span title="Espera antes de trocar de canal">⏱ {segundosTroca}s</span>
+                <button
+                  className="botao botao-mini"
+                  data-nav
+                  onClick={() => ajustarTroca(1)}
+                  title="Mais espera ao trocar"
+                >
+                  +
+                </button>
+              </div>
               <button
                 className={"botao botao-favorito" + (favoritoAtual ? " ativo" : "")}
                 data-nav

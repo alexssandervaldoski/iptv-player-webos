@@ -826,57 +826,66 @@ h3 {
   color: var(--azul);
 }
 
-/* Overlay de troca de canal (PageUp/PageDown) */
+/* ===== Overlay de troca de canal: faixa na base do vídeo ===== */
 .overlay-canal {
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
-  align-items: center;
   justify-content: center;
-  padding: 24px;
-  background: rgba(15, 23, 42, 0.92);
-  border-radius: 16px;
+  padding: 26px 24px 14px;
+  background: linear-gradient(
+    to top,
+    rgba(15, 23, 42, 0.96) 55%,
+    rgba(15, 23, 42, 0)
+  );
+  border-radius: 0 0 16px 16px;
 }
 
 .overlay-conteudo {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
+  gap: 10px 16px;
   text-align: center;
 }
 
 .overlay-rotulo {
-  font-size: 0.75rem;
+  font-size: 0.7rem;
   letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--texto-fraco);
 }
 
 .overlay-destino {
-  font-size: 1.6rem;
+  font-size: 1.1rem;
   color: var(--amarelo-claro);
-  padding: 16px 28px;
-  border: 3px solid var(--amarelo);
-  border-radius: 16px;
+  padding: 6px 16px;
+  border: 2px solid var(--amarelo);
+  border-radius: 12px;
   background: rgba(255, 193, 7, 0.12);
+  max-width: 55vw;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .overlay-posicao {
-  font-size: 0.8rem;
-  opacity: 0.7;
+  font-size: 0.75rem;
+  opacity: 0.65;
 }
 
 .overlay-contagem {
-  font-size: 0.95rem;
+  font-size: 0.85rem;
   color: var(--azul-claro);
 }
 
 .overlay-botoes {
   display: flex;
-  gap: 12px;
-  margin-top: 8px;
+  gap: 10px;
 }
 
 /* Tela cheia nativa do vídeo */
@@ -1378,4 +1387,65 @@ h3 {
   top: auto;
   bottom: 50px;
   background: rgba(0, 0, 0, 0.7);
+}
+
+/* ===== Fase 4: player avançado ===== */
+.player-status {
+  position: absolute;
+  left: 50%;
+  top: 16px;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--amarelo-claro);
+  font-size: 0.9rem;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.player-status-erro {
+  color: #ff8fa3;
+}
+
+.aviso-seek {
+  position: absolute;
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.85);
+  color: var(--texto-forte);
+  font-size: 1rem;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.preload-canal {
+  position: absolute;
+  width: 2px;
+  height: 2px;
+  opacity: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.troca-tempo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  opacity: 0.85;
+}
+
+.troca-tempo span {
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.botao-mini {
+  padding: 6px 10px;
+  font-size: 0.9rem;
+  line-height: 1;
 }

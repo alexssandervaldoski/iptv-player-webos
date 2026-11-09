@@ -1,275 +1,271 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import Hls from "hls.js";
-import mpegts from "mpegts.js";
 
 interface Props {
   url: string;
+  // Pré-carregamento do canal seguinte: mudo, toca escondido
+  silencioso?: boolean;
+  // Avisa quantas faixas de legenda o stream tem (0 = nenhuma)
+  aoLegendas?: (total: number) => void;
+  // Escolhe a faixa de legenda (-1 = desligada)
+  legenda?: number;
 }
 
-const ehMpegTs = (url: string) => /\.ts(\?|$)/i.test(url);
+// Configuração afinada para TVs: buffer moderado (memória limitada),
+// timeouts generosos (Wi-Fi) e mais retentativas por fragmento.
+const CONFIG_HLS = {
+  enableWorker: true,
+  lowLatencyMode: false,
+  backBufferLength: 20,
+  maxBufferLength: 24,
+  maxMaxBufferLength: 60,
+  maxBufferSize: 24 * 1000 * 1000,
+  liveSyncDurationCount: 4,
+  manifestLoadingTimeOut: 15000,
+  manifestLoadingMaxRetry: 3,
+  manifestLoadingRetryDelay: 800,
+  levelLoadingTimeOut: 15000,
+  levelLoadingMaxRetry: 4,
+  fragLoadingTimeOut: 30000,
+  fragLoadingMaxRetry: 8,
+  fragLoadingRetryDelay: 800,
+};
 
-// Arquivo de vídeo direto (filme/VOD progressivo: .mp4, .mkv, .avi ...)
-const ehArquivoDireto = (url: string) =>
-  /\.(mp4|m4v|mkv|avi|mov|webm|flv|ogv)(\?|$)/i.test(url);
+const MAX_TENTATIVAS = 5;
 
-// Filme = arquivo direto ou caminho /movie/ da API Xtream. Canais ao vivo
-// (mpegts, m3u8, get.php) são transmissão: não ganham posição nem retomada
-const ehFilme = (url: string) =>
-  ehArquivoDireto(url) || /\/movie\//i.test(url);
+// Só playlists HLS vão pelo hls.js. Tudo o que não termina em .m3u8
+// é stream (TS cru, mp4, mkv…) e vai DIRETO ao <video>: o navegador
+// da TV toca nativamente — era assim que os canais ao vivo funcionavam.
+const EH_HLS = /\.m3u8($|\?)/i;
 
-// Chave da posição salva deste filme (em segundos)
-const chaveDe = (url: string) => "cinebeco:filme:" + url;
+const Player = forwardRef<HTMLVideoElement, Props>(function Player(
+  { url, silencioso, aoLegendas, legenda },
+  refExterno
+) {
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const hlsRef = useRef<Hls | null>(null);
+  // "pronto" = tocando ou aguardando (nada aparece na tela)
+  const [estado, setEstado] = useState<"pronto" | "reconectando" | "erro">("pronto");
+  const [tentativa, setTentativa] = useState(0);
+  const [detalhe, setDetalhe] = useState("");
 
-// Extensões alternativas para filmes do Xtream quando o arquivo direto
-// falha: o painel pode servir o arquivo real sob outra extensão, ou
-// transcodar o VOD para HLS
-const EXTENSOES_ALTERNATIVAS = ["mp4", "m3u8"];
-
-function extensaoDe(url: string): string {
-  const m = /\.([a-z0-9]+)(\?|$)/i.exec(url);
-  return m ? m[1].toLowerCase() : "";
-}
-
-// Troca a extensão no fim do caminho, preservando a query (?) se houver
-function urlComExtensao(url: string, ext: string): string {
-  return url.replace(/\.[a-z0-9]+(\?|$)/i, "." + ext + "$1");
-}
-
-// Quantas vezes tentar recuperar um stream HLS antes de mostrar o erro
-const MAX_TENTATIVAS = 3;
-// Quantas esperas (em eventos) a retomada tenta o salto antes de desistir
-const TENTATIVAS_RETOMADA = 3;
-
-const Player = forwardRef<HTMLVideoElement, Props>(function Player({ url }, refExterno) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const [erro, setErro] = useState("");
-
-  // Tentativa atual: a url base e o índice da extensão alternativa em
-  // teste. Mudou o filme, o índice ignora-se sozinho (tentativa.url !== url)
-  const [tentativa, setTentativa] = useState({ url, indice: 0 });
-
-  // ===== Extensão alternativa em teste: calculado NO NÍVEL DO COMPONENTE,
-  // para valer dentro do efeito E na lista de dependências dele.
-  // (Declarado dentro do efeito, o nome não existia fora — era a causa do
-  // "Cannot find name 'urlEfetiva'".) =====
-  // A extensão alternativa só existe para filmes da API Xtream
-  const podeTentarFallback = ehFilme(url) && /\/movie\//i.test(url);
-  const extAlt =
-    tentativa.url === url && tentativa.indice > 0
-      ? EXTENSOES_ALTERNATIVAS[tentativa.indice - 1]
-      : "";
-  const urlEfetiva = extAlt ? urlComExtensao(url, extAlt) : url;
-
-  // Expõe o <video> real para quem usa o ref (tela cheia)
-  useImperativeHandle(refExterno, () => videoRef.current as HTMLVideoElement, []);
+  // O Painel controla o vídeo pelo ref externo
+  useImperativeHandle(refExterno, () => videoRef.current as HTMLVideoElement);
 
   useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
+    const el = videoRef.current;
+    if (!el) return;
 
-    // "cancelado" vira true quando o canal troca ou o componente sai da tela.
-    // Assim, respostas de um stream antigo são ignoradas.
-    let cancelado = false;
-    let hls: Hls | null = null;
-    let ts: mpegts.Player | null = null;
-    let tentativas = 0;
+    let morto = false;
+    let tentativas = 0;       // recriações completas da conexão
+    let recuperacoesRede = 0; // retomadas sem destruir a sessão
+    let recuperacoesMedia = 0;
+    let tocouAlgumaVez = false;
+    let tentouNativo = false; // fallback nativo: uma única vez
+    let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const filme = ehFilme(url);
-    const chave = chaveDe(url);
-
-    // ===== Retomada (só para filmes) =====
-    // Posição salva deste filme (0 = do começo ou assistido até o fim)
-    let posSalva = 0;
-    if (filme) {
-      try {
-        posSalva = Number(localStorage.getItem(chave) ?? 0);
-        if (!Number.isFinite(posSalva) || posSalva < 0) posSalva = 0;
-      } catch {
-        posSalva = 0;
+    const destruirHls = () => {
+      if (hlsRef.current) {
+        hlsRef.current.destroy();
+        hlsRef.current = null;
       }
-    }
+    };
 
-    let retomou = false;
-    let esperasRetomada = TENTATIVAS_RETOMADA;
+    const tocar = () => {
+      if (!silencioso) el.play().catch(() => {});
+    };
 
-    function salvarPos(segundos: number) {
-      if (!filme) return;
-      try {
-        localStorage.setItem(chave, String(Math.floor(segundos)));
-      } catch {
-        // sem storage: a retomada só vale nesta sessão
-      }
-    }
+    // O vídeo voltou a tocar: tira o aviso, zera as contagens
+    const aoTocando = () => {
+      if (morto) return;
+      tocouAlgumaVez = true;
+      setEstado("pronto");
+      setDetalhe("");
+      recuperacoesRede = 0;
+      recuperacoesMedia = 0;
+    };
 
-    // Pula para o ponto salvo. Repete em alguns eventos porque cada
-    // navegador prepara o vídeo numa hora diferente; após as tentativas
-    // desiste (alguns servidores não aceitam o salto).
-    const tentarRetomar = () => {
-      if (!filme || retomou) return;
-      if (posSalva <= 5) {
-        retomou = true; // nada a retomar
+    // Encerra sem mais tentativas, mostrando o motivo
+    const finalizar = (motivo: string) => {
+      if (morto) return;
+      setDetalhe(motivo);
+      setEstado("erro");
+    };
+
+    // Mão na roda: destrói tudo e refaz a conexão do zero
+    const reconectar = (motivo: string) => {
+      if (morto) return;
+      if (tentativas >= MAX_TENTATIVAS) {
+        finalizar(motivo);
         return;
       }
-      if (video.currentTime > 2) {
-        retomou = true; // já longe do começo: retomou
-        return;
-      }
-      if (!video.duration || posSalva >= video.duration - 15) {
-        retomou = true; // muito perto do fim: recomeça do zero
-        return;
-      }
-      if (esperasRetomada === 0) {
-        retomou = true; // desiste sem brigar com o servidor
-        return;
-      }
-      esperasRetomada -= 1;
-      video.currentTime = posSalva;
+      tentativas += 1;
+      setTentativa(tentativas);
+      setDetalhe(motivo);
+      setEstado("reconectando");
+      const espera = Math.min(8000, 500 * tentativas * tentativas);
+      timer = setTimeout(() => {
+        if (morto) return;
+        destruirHls();
+        el.removeAttribute("src");
+        conectar();
+      }, espera);
     };
 
-    // ===== Salvamento da posição (só para filmes) =====
-    let terminou = false;
-    let ultimoSave = -10;
-    const aoTempo = () => {
-      tentarRetomar();
-      const s = video.currentTime;
-      if (s - ultimoSave >= 5) {
-        ultimoSave = s;
-        salvarPos(s);
-      }
-    };
-    const aoPausar = () => {
-      if (video.currentTime > 1) salvarPos(video.currentTime);
-    };
-    const aoEncerrar = () => {
-      terminou = true;
-      salvarPos(0); // assistiu até o fim: da próxima vez recomeça
-    };
-    const aoMetadata = () => tentarRetomar();
-    const aoTocando = () => tentarRetomar();
-
-    setErro("");
-
-    const aoFalhar = () => {
-      const codigo = video.error?.code;
-      // Formato não suportado (ou 404 de extensão errada) num filme do
-      // Xtream: tenta a próxima extensão da fila antes de desistir
-      if (codigo === 4 && podeTentarFallback && !cancelado) {
-        const proximo =
-          tentativa.url === url ? tentativa.indice + 1 : 1;
-        if (proximo <= EXTENSOES_ALTERNATIVAS.length) {
-          setErro("");
-          setTentativa({ url, indice: proximo });
-          return;
-        }
-      }
-      const ext = extensaoDe(url);
-      const dica =
-        ext && ext !== "mp4"
-          ? " O formato ." + ext + " pode não ser suportado por este navegador."
-          : "";
-      setErro(
-        "O vídeo não pôde ser carregado (código " + (codigo ?? "?") + ")." + dica
-      );
+    // Stream direto no <video> (TS cru, mp4, mkv…) — o caminho nativo
+    const conectarNativo = () => {
+      destruirHls();
+      el.addEventListener("loadedmetadata", aoMetaNativo);
+      el.src = url;
+      el.load();
+      if (!silencioso) el.play().catch(() => {});
     };
 
-    if (ehMpegTs(urlEfetiva)) {
-      if (mpegts.getFeatureList().mseLivePlayback) {
-        ts = mpegts.createPlayer(
-          { type: "mpegts", isLive: true, url: urlEfetiva },
-          {
-            enableWorker: false,
-            enableStashBuffer: true,
-            stashInitialSize: 256 * 1024,
-            liveBufferLatencyChasing: false,
-            // Descarta o começo do buffer já assistido, para não crescer sem limite
-            autoCleanupSourceBuffer: true,
-            autoCleanupMaxBackwardDuration: 30,
-            autoCleanupMinBackwardDuration: 15,
-          }
-        );
-        ts.on(mpegts.Events.ERROR, (tipo: string, detalhe: string) => {
-          if (!cancelado) setErro(`Falha no stream: ${tipo} / ${detalhe}`);
+    // Metadados chegaram no modo nativo: anuncia legendas
+    const aoMetaNativo = () => {
+      if (morto) return;
+      setEstado("pronto");
+      const faixas = Array.from(el.textTracks).filter(
+        (t) => t.kind === "subtitles" || t.kind === "captions"
+      ).length;
+      aoLegendas?.(faixas);
+    };
+
+    // Erro do elemento de vídeo: só importa no modo nativo
+    // (com hls.js ativo, quem trata os erros é o próprio hls)
+    const aoErroVideo = () => {
+      if (morto || hlsRef.current) return;
+      reconectar("formato não suportado");
+    };
+
+    const conectar = () => {
+      if (morto) return;
+      if (Hls.isSupported() && EH_HLS.test(url)) {
+        const hls = new Hls(CONFIG_HLS);
+        hlsRef.current = hls;
+
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (morto) return;
+          setEstado("pronto");
+          aoLegendas?.(hls.subtitleTracks?.length ?? 0);
+          hls.subtitleTrack = legenda ?? -1;
+          tocar();
         });
-        ts.attachMediaElement(video);
-        ts.load();
+        hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, (_e, d) => {
+          if (morto) return;
+          aoLegendas?.(d.subtitleTracks?.length ?? 0);
+        });
+        hls.on(Hls.Events.ERROR, (_e, data) => {
+          if (morto || !data.fatal) return;
+
+          // Diagnóstico: cada erro fatal fica no console
+          const codigo = (data as unknown as { response?: { code?: number } })
+            .response?.code;
+          console.warn(
+            "[Player] erro fatal:",
+            data.type,
+            data.details,
+            codigo ?? ""
+          );
+
+          if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+            if (recuperacoesMedia < 2) {
+              recuperacoesMedia += 1;
+              hls.recoverMediaError();
+              tocar();
+              return;
+            }
+            reconectar(String(data.details));
+            return;
+          }
+
+          if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+            // Primeiro carregamento: nada tocou ainda. Retentativa em
+            // loop aqui é o "preso para sempre" — um único fallback
+            // nativo cobre playlists mal anunciadas e streams crus.
+            if (!tocouAlgumaVez && !tentouNativo) {
+              tentouNativo = true;
+              setDetalhe(String(data.details));
+              setEstado("reconectando");
+              conectarNativo();
+              return;
+            }
+            // Meio do vídeo (queda de rede): retoma sem destruir a sessão
+            if (tocouAlgumaVez && recuperacoesRede < 3) {
+              recuperacoesRede += 1;
+              setDetalhe(String(data.details));
+              setEstado("reconectando");
+              hls.startLoad();
+              return;
+            }
+            reconectar(String(data.details));
+            return;
+          }
+
+          reconectar(String(data.details));
+        });
+        hls.attachMedia(el);
+        hls.loadSource(url);
       } else {
-        setErro("Este navegador não suporta MPEG-TS.");
+        conectarNativo();
       }
-    } else if (ehArquivoDireto(urlEfetiva)) {
-      // Filme progressivo: reprodução nativa direta (hls.js não serve aqui)
-      video.src = urlEfetiva;
-    } else if (video.canPlayType("application/vnd.apple.mpegurl")) {
-      video.src = urlEfetiva;
-    } else if (Hls.isSupported()) {
-      hls = new Hls({
-        enableWorker: false,
-        lowLatencyMode: false,
-        // Buffers pequenos: economizam memória da TV
-        maxBufferLength: 20,
-        maxMaxBufferLength: 40,
-        maxBufferSize: 30 * 1000 * 1000,
-        backBufferLength: 10,
-      });
+    };
 
-      hls.on(Hls.Events.ERROR, (_evento, dados) => {
-        if (cancelado || !dados.fatal || !hls) return;
+    // Ouvintes permanentes do vídeo: registrados UMA vez aqui, para
+    // não se multiplicarem quando a conexão é refeita
+    el.addEventListener("playing", aoTocando);
+    el.addEventListener("error", aoErroVideo);
 
-        // Oscilação de rede ou de decodificação: tenta de novo antes de desistir
-        const recuperavel =
-          dados.type === Hls.ErrorTypes.NETWORK_ERROR ||
-          dados.type === Hls.ErrorTypes.MEDIA_ERROR;
-
-        if (recuperavel && tentativas < MAX_TENTATIVAS) {
-          tentativas += 1;
-          if (dados.type === Hls.ErrorTypes.NETWORK_ERROR) hls.startLoad();
-          else hls.recoverMediaError();
-          return;
-        }
-
-        setErro(`Falha no stream: ${dados.type} / ${dados.details}`);
-      });
-
-      hls.loadSource(urlEfetiva);
-      hls.attachMedia(video);
-    } else {
-      setErro("Este navegador não suporta HLS.");
-    }
-
-    if (filme) {
-      video.addEventListener("loadedmetadata", aoMetadata);
-      video.addEventListener("playing", aoTocando);
-      video.addEventListener("timeupdate", aoTempo);
-      video.addEventListener("pause", aoPausar);
-      video.addEventListener("ended", aoEncerrar);
-    }
-
-    video.play().catch(() => {});
+    conectar();
 
     return () => {
-      cancelado = true;
-      // Ao sair ou trocar de vídeo, guarda o ponto. O escudo anti-zero
-      // impede que uma saída com o vídeo ainda em 0 apague o ponto salvo
-      if (filme && !terminou && video.currentTime > 1) salvarPos(video.currentTime);
-
-      video.removeEventListener("error", aoFalhar);
-      if (filme) {
-        video.removeEventListener("loadedmetadata", aoMetadata);
-        video.removeEventListener("playing", aoTocando);
-        video.removeEventListener("timeupdate", aoTempo);
-        video.removeEventListener("pause", aoPausar);
-        video.removeEventListener("ended", aoEncerrar);
-      }
-      ts?.destroy();
-      hls?.destroy();
-      video.removeAttribute("src");
-      video.load();
+      morto = true;
+      if (timer) clearTimeout(timer);
+      destruirHls();
+      el.removeEventListener("loadedmetadata", aoMetaNativo);
+      el.removeEventListener("playing", aoTocando);
+      el.removeEventListener("error", aoErroVideo);
+      el.removeAttribute("src");
     };
-  }, [url, urlEfetiva, podeTentarFallback, tentativa]);
+  }, [url]);
+
+  // Aplica a faixa de legenda escolhida
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    const leg = legenda ?? -1;
+    if (hlsRef.current) {
+      hlsRef.current.subtitleTrack = leg;
+      return;
+    }
+    for (let i = 0; i < v.textTracks.length; i++) {
+      const t = v.textTracks[i];
+      const ehLegenda = t.kind === "subtitles" || t.kind === "captions";
+      t.mode = ehLegenda && i === leg ? "showing" : "disabled";
+    }
+  }, [legenda]);
 
   return (
     <>
-      <video ref={videoRef} className="video" controls autoPlay playsInline />
-      {erro && <p className="erro-player">{erro}</p>}
+      <video
+        ref={videoRef}
+        className="video"
+        autoPlay={!!silencioso}
+        muted={!!silencioso}
+        playsInline
+      />
+      {estado === "reconectando" && (
+        <div className="player-status">
+          ⟳ Reconectando{tentativa > 0 ? ` (${tentativa}/${MAX_TENTATIVAS})` : ""}
+          {detalhe ? " — " + detalhe : ""}…
+        </div>
+      )}
+      {estado === "erro" && (
+        <div className="player-status player-status-erro">
+          ✕ Não foi possível conectar{detalhe ? " (" + detalhe + ")" : ""}. Volte
+          e tente de novo.
+        </div>
+      )}
     </>
   );
 });
