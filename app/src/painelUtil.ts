@@ -20,10 +20,9 @@ export function hora(ms: number): string {
   return new Date(ms).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 }
 
-export type Modo = "lista" | "pequeno" | "medio";
+export type Modo = "lista" | "poster";
 
 export const ROTULO_MODO: Record<Modo, string> = {
   lista: "Lista",
-  pequeno: "Ícones pequenos",
-  medio: "Ícones médios",
+  poster: "Pôsteres",
 };

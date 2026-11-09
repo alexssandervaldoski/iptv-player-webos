@@ -14,17 +14,15 @@ export interface ItemCanal {
 }
 
 // Altura de cada linha e cartões por linha, por modo.
-// Se alguma linha ficar cortada ou apertada, ajuste os números aqui.
+// Pôsteres: 5 colunas de ~178px. Se ficar apertado ou largo, mexa aqui.
 const ALTURAS: Record<Modo, number> = {
   lista: 88,
-  pequeno: 100,
-  medio: 115,
+  poster: 500,
 };
 
 const COLUNAS: Record<Modo, number> = {
   lista: 1,
-  pequeno: 2,
-  medio: 1,
+  poster: 5,
 };
 
 interface Props {
@@ -71,6 +69,16 @@ export default function ColunaCanais({
     setTimeout(() => buscaRef.current?.focus(), 0);
   }
 
+  // Séries do catálogo abrem a tela delas; o resto vai ao player
+  function abrirEntrada(e: Entrada) {
+    const u = e.variantes[0]?.url ?? "";
+    if (u.startsWith("xtream-series:")) {
+      aoAbrirSerie(Number(u.slice("xtream-series:".length)));
+    } else {
+      aoEscolher(e);
+    }
+  }
+
   return (
     <section className="coluna coluna-canais">
       <button
@@ -107,39 +115,54 @@ export default function ColunaCanais({
           resetKey={chaveLista}
           idDe={(it) => "canal-" + it.entrada.id}
           className={"modo-" + modo}
-          renderizar={({ entrada: e, noAr }, i) => (
-            <button
-              id={"canal-" + e.id}
-              data-indice={i}
-              className={"item" + (atualId === e.id ? " ativo" : "")}
-              data-nav
-              onClick={() => {
-                const u = e.variantes[0]?.url ?? "";
-                if (u.startsWith("xtream-series:")) {
-                  aoAbrirSerie(Number(u.slice("xtream-series:".length)));
-                } else {
-                  aoEscolher(e);
-                }
-              }}
-              title={e.nome}
-            >
-              <Logo src={e.logo} nome={e.nome} />
-
-              <span className="nome-item">
-                <span>
-                  {e.favorito && <span className="estrela">★ </span>}
-                  {e.nome}
+          renderizar={({ entrada: e, noAr }, i) =>
+            modo === "poster" ? (
+              <button
+                id={"canal-" + e.id}
+                data-indice={i}
+                className={"poster" + (atualId === e.id ? " ativo" : "")}
+                data-nav
+                onClick={() => abrirEntrada(e)}
+                title={e.nome}
+              >
+                <span className="poster-arte">
+                  <PosterArte src={e.logo} nome={e.nome} />
                 </span>
-                {noAr && <small className="epg-linha">▶ {noAr.titulo}</small>}
-              </span>
+                {e.favorito && <span className="poster-estrela">★</span>}
+                {e.variantes.length > 1 && (
+                  <span className="poster-selo">
+                    {e.variantes.map((v) => qualidade(v.nome) || "?").join(" · ")}
+                  </span>
+                )}
+                <span className="poster-nome">{e.nome}</span>
+              </button>
+            ) : (
+              <button
+                id={"canal-" + e.id}
+                data-indice={i}
+                className={"item" + (atualId === e.id ? " ativo" : "")}
+                data-nav
+                onClick={() => abrirEntrada(e)}
+                title={e.nome}
+              >
+                <Logo src={e.logo} nome={e.nome} />
 
-              {e.variantes.length > 1 && (
-                <span className="selo">
-                  {e.variantes.map((v) => qualidade(v.nome) || "?").join(" · ")}
+                <span className="nome-item">
+                  <span>
+                    {e.favorito && <span className="estrela">★ </span>}
+                    {e.nome}
+                  </span>
+                  {noAr && <small className="epg-linha">▶ {noAr.titulo}</small>}
                 </span>
-              )}
-            </button>
-          )}
+
+                {e.variantes.length > 1 && (
+                  <span className="selo">
+                    {e.variantes.map((v) => qualidade(v.nome) || "?").join(" · ")}
+                  </span>
+                )}
+              </button>
+            )
+          }
         />
       )}
 
@@ -152,5 +175,23 @@ export default function ColunaCanais({
         />
       )}
     </section>
+  );
+}
+
+// Arte do pôster: mostra o logo; sem logo (ou com erro de carga),
+// mostra as iniciais do nome
+function PosterArte({ src, nome }: { src: string; nome: string }) {
+  const [errou, setErrou] = useState(false);
+  if (!src || errou) {
+    return <span className="poster-vazio">{nome.slice(0, 2).toUpperCase()}</span>;
+  }
+  return (
+    <img
+      className="poster-img"
+      src={src}
+      alt=""
+      loading="lazy"
+      onError={() => setErrou(true)}
+    />
   );
 }

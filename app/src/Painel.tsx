@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router-dom";
-import type { Canal, Entrada, Epg } from "./types";
+import type { Canal, Entrada, Epg, Tipo } from "./types";
 import Player from "./Player";
 import Logo from "./Logo";
 import OverlayCanal from "./OverlayCanal";
@@ -22,9 +22,10 @@ import type { Modo } from "./painelUtil";
 interface Props {
   canais: Canal[];
   epg: Epg | null;
+  tipo?: Tipo;
 }
 
-export default function Painel({ canais, epg }: Props) {
+export default function Painel({ canais, epg, tipo }: Props) {
   const navigate = useNavigate();
   const { favoritos, alternar } = useFavoritos();
   useFocoEspacial();
@@ -34,7 +35,7 @@ export default function Painel({ canais, epg }: Props) {
   const [busca, setBusca] = useState("");
   const [agrupar, setAgrupar] = useState(true);
   const [ordenar, setOrdenar] = useState(false);
-  const [modo, setModo] = useState<Modo>("lista");
+  const [modo, setModo] = useState<Modo>(tipo === "aovivo" ? "lista" : "poster");
   const [atual, setAtual] = useState<Entrada | null>(null);
   const [varianteId, setVarianteId] = useState<number | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
@@ -190,7 +191,7 @@ export default function Painel({ canais, epg }: Props) {
   }
 
   function proximoModo() {
-    setModo((m) => (m === "lista" ? "pequeno" : m === "pequeno" ? "medio" : "lista"));
+    setModo((m) => (m === "lista" ? "poster" : "lista"));
   }
 
   const abrirTelaCheia = useCallback(async () => {

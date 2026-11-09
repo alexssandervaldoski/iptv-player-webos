@@ -73,7 +73,7 @@ export default function Secao({ canais, epg, indice }: Props) {
       </nav>
 
       {/* key: reinicia o Painel ao trocar de seção */}
-      <Painel key={atual.id} canais={doTipo} epg={epg} />
+      <Painel key={atual.id} canais={doTipo} epg={epg} tipo={atual.id} />
     </div>
   );
 }
