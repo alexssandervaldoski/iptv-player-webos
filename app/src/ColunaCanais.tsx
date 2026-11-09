@@ -1,9 +1,11 @@
+import { useRef, useState } from "react";
 import type { Entrada, Programa } from "./types";
 import Logo from "./Logo";
 import { qualidade } from "./texto";
 import { ROTULO_MODO } from "./painelUtil";
 import type { Modo } from "./painelUtil";
 import ListaVirtual from "./ListaVirtual";
+import Teclado from "./Teclado";
 
 // Um item da lista: o canal e o programa que está passando agora
 export interface ItemCanal {
@@ -60,15 +62,26 @@ export default function ColunaCanais({
   aoAbrirSerie,
   textoVazio,
 }: Props) {
+  const [tecladoAberto, setTecladoAberto] = useState(false);
+  const buscaRef = useRef<HTMLButtonElement>(null);
+
+  // Fecha o teclado e devolve o foco à própria busca
+  function fecharTeclado() {
+    setTecladoAberto(false);
+    setTimeout(() => buscaRef.current?.focus(), 0);
+  }
+
   return (
     <section className="coluna coluna-canais">
-      <input
-        className="busca"
+      <button
+        ref={buscaRef}
+        className="busca busca-botao"
         data-nav
-        placeholder="Pesquisar"
-        value={busca}
-        onChange={(e) => aoDigitarBusca(e.target.value)}
-      />
+        onClick={() => setTecladoAberto(true)}
+        title="Pesquisar"
+      >
+        {busca ? "🔍 " + busca : "🔍 Pesquisar"}
+      </button>
 
       <div className="opcoes">
         <button className="botao" data-nav onClick={aoAlternarAgrupar}>
@@ -127,6 +140,15 @@ export default function ColunaCanais({
               )}
             </button>
           )}
+        />
+      )}
+
+      {tecladoAberto && (
+        <Teclado
+          titulo="Pesquisar"
+          valor={busca}
+          aoMudar={aoDigitarBusca}
+          onFechar={fecharTeclado}
         />
       )}
     </section>

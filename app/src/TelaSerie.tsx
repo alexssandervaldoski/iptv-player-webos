@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { carregarInfoSerie } from "./xtream";
 import type { Episodio, InfoSerie } from "./xtream";
 import type { Canal, Playlist } from "./types";
 import { mensagemDeErro } from "./carregarLista";
+import { useNavegacao } from "./useNavegacao";
 
 // 75 segundos viram "1:15"; 3700 viram "1:01:40"
 function formatoTempo(segundos: number): string {
@@ -107,13 +108,13 @@ export default function TelaSerie({ ativa, canais }: Props) {
     };
   }, [ativa, serieId, chaveUltimo]);
 
-  // Espelho do episódio em reprodução, para o cleanup distinguir
-  // sair da tela de trocar de episódio
+  // Espelho do episódio em reprodução, para os tratadores de voltar e
+  // para o cleanup distinguirem sair da tela de trocar de episódio
   const episodioRef = useRef<Episodio | null>(null);
   episodioRef.current = episodio;
 
   // Guarda a posição do episódio: a cada 5 segundos, ao pausar e ao sair.
-  // Este efeito fica NO NÍVEL DO COMPONENTE (dentro dele já não roda nunca)
+  // (NO NÍVEL DO COMPONENTE — dentro de outra função não roda nunca.)
   useEffect(() => {
     const ep = episodio;
     if (!ep) return;
@@ -154,14 +155,45 @@ export default function TelaSerie({ ativa, canais }: Props) {
     };
   }, [episodio, serieId]);
 
-  // Esc volta para a lista de séries
-  useEffect(() => {
-    function aoTeclar(e: KeyboardEvent) {
-      if (e.key === "Escape") navegar(-1);
+  // Voltar um nível: com episódio aberto, fecha o vídeo salvando o ponto;
+  // sem episódio, volta para a lista de séries.
+  // Devolve true sempre: esta tela trata o voltar em todos os casos.
+  function voltarUmNivel(): boolean {
+    const v = videoRef.current;
+    if (episodioRef.current && v) {
+      if (v.currentTime > 1 && !v.ended) {
+        salvarPos(episodioRef.current.id, v.currentTime);
+      }
+      setEpisodio(null);
+      setPosicaoInicial(0);
+      return true;
     }
-    window.addEventListener("keydown", aoTeclar);
-    return () => window.removeEventListener("keydown", aoTeclar);
-  }, [navegar]);
+    navegar(-1);
+    return true;
+  }
+
+  // Voltar do histórico (botão do navegador, Alt+←) com episódio aberto:
+  // fecha o vídeo em vez de sair da série, como no Painel
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation, historyAction }) =>
+      historyAction === "POP" &&
+      episodio !== null &&
+      currentLocation.pathname !== nextLocation.pathname
+  );
+
+  useEffect(() => {
+    if (blocker.state !== "blocked") return;
+    blocker.reset(); // fica na série; o vídeo fechamos nós mesmos
+    const v = videoRef.current;
+    if (episodioRef.current && v && v.currentTime > 1 && !v.ended) {
+      salvarPos(episodioRef.current.id, v.currentTime);
+    }
+    setEpisodio(null);
+    setPosicaoInicial(0);
+  }, [blocker.state]);
+
+  // Teclas de voltar do controle (LG/Samsung/GoBack) e Escape/Backspace
+  useNavegacao(voltarUmNivel);
 
   const temporada = useMemo(() => {
     if (!info) return null;
@@ -225,7 +257,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
   return (
     <div className="tela-serie">
       <header className="tela-serie-topo">
-        <button className="botao" data-nav onClick={() => navegar(-1)}>
+        <button className="botao" data-nav onClick={voltarUmNivel}>
           ‹ Voltar
         </button>
         <h2 className="tela-serie-nome">{nome}</h2>

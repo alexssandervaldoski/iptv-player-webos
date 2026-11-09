@@ -36,11 +36,9 @@ export default function Painel({ canais, epg }: Props) {
   const [atual, setAtual] = useState<Entrada | null>(null);
   const [varianteId, setVarianteId] = useState<number | null>(null);
   const [agora, setAgora] = useState(() => Date.now());
-
   const [pendente, setPendente] = useState<Entrada | null>(null);
   const [segundos, setSegundos] = useState(SEGUNDOS_TROCA);
   const [imersivo, setImersivo] = useState(false);
-
   const videoRef = useRef<HTMLVideoElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
 
@@ -91,18 +89,14 @@ export default function Painel({ canais, epg }: Props) {
   const idEpg = useMemo(() => {
     const mapa = new Map<number, string>();
     if (!epg) return mapa;
-
     const porId = new Map(canais.map((c) => [c.id, c]));
-
     for (const e of entradas) {
       const completos = e.variantes
         .map((v) => porId.get(v.id))
         .filter((c): c is Canal => Boolean(c));
-
       const id = epgIdDe(completos, epg);
       if (id) mapa.set(e.id, id);
     }
-
     return mapa;
   }, [entradas, canais, epg]);
 
@@ -118,13 +112,10 @@ export default function Painel({ canais, epg }: Props) {
     for (const e of entradas) {
       contagem.set(e.grupo, (contagem.get(e.grupo) ?? 0) + 1);
     }
-
     const lista = [...contagem] as [string, number][];
-
     return lista.sort((a, b) => {
       const pa = pesoFixo(a[0]);
       const pb = pesoFixo(b[0]);
-
       if (pa !== -1 && pb !== -1) return pa - pb;
       if (pa !== -1) return -1;
       if (pb !== -1) return 1;
@@ -150,12 +141,12 @@ export default function Painel({ canais, epg }: Props) {
       ),
     [ordenadas, grupoAtual, busca, soFavoritos]
   );
-  
+
   const variante = atual
     ? (atual.variantes.find((v) => v.id === varianteId) ?? atual.variantes[0])
     : null;
 
-    // ▶/⏸: o botão acompanha o estado real do vídeo
+  // ▶/⏸: o botão acompanha o estado real do vídeo
   const [tocando, setTocando] = useState(true);
 
   useEffect(() => {
@@ -170,7 +161,7 @@ export default function Painel({ canais, epg }: Props) {
       v.removeEventListener("play", aoPlay);
       v.removeEventListener("pause", aoPause);
     };
-  }, [variante?.id]);
+  }, [variante?.id, imersivo]);
 
   // Pausa e retoma de verdade
   const alternarTocando = useCallback(() => {
@@ -199,7 +190,6 @@ export default function Painel({ canais, epg }: Props) {
 
   const abrirTelaCheia = useCallback(async () => {
     const alvo = videoRef.current ?? areaRef.current;
-
     try {
       if (alvo) {
         if (alvo.requestFullscreen) {
@@ -217,7 +207,6 @@ export default function Painel({ canais, epg }: Props) {
     } catch {
       setImersivo(true);
     }
-
     videoRef.current?.play?.().catch(() => {});
   }, []);
 
@@ -256,7 +245,6 @@ export default function Painel({ canais, epg }: Props) {
     return () => clearTimeout(t);
   }, [pendente, segundos]);
 
-  // Leva o foco de volta ao canal que está tocando
   const navegar = useNavigate();
 
   // Botão Voltar (controle, navegador ou Alt+←) com vídeo aberto: chegava
@@ -273,6 +261,10 @@ export default function Painel({ canais, epg }: Props) {
   useEffect(() => {
     if (blocker.state !== "blocked") return;
     blocker.reset(); // fica na seção; o vídeo fechamos nós mesmos
+    if (pendente) {
+      setPendente(null);
+      return;
+    }
     if (atual) {
       window.dispatchEvent(
         new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })
@@ -309,7 +301,6 @@ export default function Painel({ canais, epg }: Props) {
       const voltar = e.key === "PageDown" || e.keyCode === 428;
       if (!avancar && !voltar) return;
       if (!atual && !pendente) return;
-
       e.preventDefault();
       navegarCanal(avancar ? 1 : -1);
     }
@@ -364,7 +355,6 @@ export default function Painel({ canais, epg }: Props) {
           setGrupo(nome);
         }}
       />
-
       <ColunaCanais
         itens={filtrados.map((e) => ({
           entrada: e,
@@ -384,13 +374,11 @@ export default function Painel({ canais, epg }: Props) {
         aoEscolher={escolher}
         textoVazio={soFavoritos ? "Nenhum favorito nesta seção." : "Nada encontrado"}
       />
-
       <section className="painel coluna-player">
         {atual && variante ? (
           <>
             <div className="area-video" ref={areaRef}>
               <Player ref={videoRef} key={variante.id} url={variante.url} />
-
               {pendente && (
                 <OverlayCanal
                   atual={atual}
@@ -403,7 +391,6 @@ export default function Painel({ canais, epg }: Props) {
                 />
               )}
             </div>
-
             <div className="titulo-canal">
               <Logo src={atual.logo} nome={atual.nome} tamanho={56} />
               <div className="titulo-dados">
@@ -426,7 +413,7 @@ export default function Painel({ canais, epg }: Props) {
               >
                 ⛶
               </button>
-                            <button
+              <button
                 className={"botao botao-favorito" + (favoritoAtual ? " ativo" : "")}
                 data-nav
                 onClick={() =>
@@ -441,7 +428,6 @@ export default function Painel({ canais, epg }: Props) {
                 {favoritoAtual ? "★ Favorito" : "☆ Favoritar"}
               </button>
             </div>
-
             {atual.variantes.length > 1 && (
               <div className="variantes">
                 {atual.variantes.map((v, i) => (
@@ -456,7 +442,6 @@ export default function Painel({ canais, epg }: Props) {
                 ))}
               </div>
             )}
-
             <BlocoEpg
               prog={prog ?? { atual: null, proximo: null }}
               agora={agora}

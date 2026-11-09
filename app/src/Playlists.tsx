@@ -9,6 +9,7 @@ import {
   recalcular,
   hostValido,
 } from "./playlist";
+import Teclado from "./Teclado";
 
 interface Props {
   playlists: Playlist[];
@@ -37,6 +38,26 @@ function vazia(): Playlist {
   };
 }
 
+// Campos que abrem o teclado, com rótulo e exemplo de cada
+const CAMPOS_TECLADO = ["nome", "host", "usuario", "senha", "url"] as const;
+type CampoTeclado = (typeof CAMPOS_TECLADO)[number];
+
+const ROTULO_CAMPO: Record<CampoTeclado, string> = {
+  nome: "Nome",
+  host: "Host",
+  usuario: "Usuário",
+  senha: "Senha",
+  url: "Endereço da lista",
+};
+
+const EXEMPLO_CAMPO: Record<CampoTeclado, string> = {
+  nome: "Minha lista",
+  host: "http://servidor.com:8080",
+  usuario: "seu_usuario",
+  senha: "sua_senha",
+  url: "http://servidor.com/lista.m3u",
+};
+
 export default function Playlists({
   playlists,
   ativaId,
@@ -50,20 +71,24 @@ export default function Playlists({
   const [erro, setErro] = useState("");
   // Id da playlist cuja remoção aguarda confirmação
   const [paraRemover, setParaRemover] = useState<string | null>(null);
-  const campoNomeRef = useRef<HTMLInputElement>(null);
+  // Campo com o teclado aberto (null = teclado fechado)
+  const [tecladoCampo, setTecladoCampo] = useState<CampoTeclado | null>(null);
+  const primeiroCampoRef = useRef<HTMLButtonElement>(null);
   const emEdicao = editando !== null;
   useFocoEspacial();
 
   // Ao abrir ou fechar o formulário, leva o foco para o lugar certo
   useEffect(() => {
     const t = setTimeout(() => {
-      if (emEdicao) campoNomeRef.current?.focus();
+      if (emEdicao) primeiroCampoRef.current?.focus();
       else focarPrimeiro();
     }, 50);
     return () => clearTimeout(t);
   }, [emEdicao]);
 
-  // Voltar: fecha o formulário se estiver aberto; senão volta ao menu
+  // Voltar: fecha o formulário se estiver aberto; senão volta ao menu.
+  // Com o teclado aberto, o próprio teclado consome o Voltar antes
+  // (fase de captura), então aqui ele nunca chega.
   useNavegacao(() => {
     if (editando) {
       setEditando(null);
@@ -99,6 +124,13 @@ export default function Playlists({
   function trocarModo(modo: ModoPlaylist) {
     if (!editando) return;
     setEditando({ ...editando, modo });
+  }
+
+  // Fecha o teclado e devolve o foco ao campo que o abriu
+  function fecharTeclado() {
+    const campo = tecladoCampo;
+    setTecladoCampo(null);
+    setTimeout(() => document.getElementById("campo-" + campo)?.focus(), 0);
   }
 
   // Valida os campos e salva. Mostra a mensagem do primeiro problema encontrado.
@@ -154,6 +186,25 @@ export default function Playlists({
       ? montarEpgXtream(editando.host, editando.usuario, editando.senha)
       : "";
 
+  // Botão-campo: abre o teclado para o campo indicado
+  function campoTeclado(campo: CampoTeclado, valor: string, primeira?: boolean) {
+    return (
+      <label className="campo">
+        <span>{ROTULO_CAMPO[campo]}</span>
+        <button
+          id={"campo-" + campo}
+          ref={primeira ? primeiroCampoRef : undefined}
+          className="entrada campo-botao"
+          data-nav
+          onClick={() => setTecladoCampo(campo)}
+          title={"Editar " + ROTULO_CAMPO[campo].toLowerCase()}
+        >
+          {valor ? valor : <em className="campo-vazio">{EXEMPLO_CAMPO[campo]}</em>}
+        </button>
+      </label>
+    );
+  }
+
   if (editando) {
     const existe = playlists.some((p) => p.id === editando.id);
 
@@ -167,17 +218,7 @@ export default function Playlists({
         </div>
 
         <main className="form-playlist">
-          <label className="campo">
-            <span>Nome</span>
-            <input
-              ref={campoNomeRef}
-              className="entrada"
-              data-nav
-              placeholder="Minha lista"
-              value={editando.nome}
-              onChange={(e) => alterar("nome", e.target.value)}
-            />
-          </label>
+          {campoTeclado("nome", editando.nome, true)}
 
           <div className="modos">
             <button
@@ -198,38 +239,9 @@ export default function Playlists({
 
           {editando.modo === "xtream" ? (
             <>
-              <label className="campo">
-                <span>Host</span>
-                <input
-                  className="entrada"
-                  data-nav
-                  placeholder="http://servidor.com:8080"
-                  value={editando.host}
-                  onChange={(e) => alterar("host", e.target.value)}
-                />
-              </label>
-
-              <label className="campo">
-                <span>Usuário</span>
-                <input
-                  className="entrada"
-                  data-nav
-                  placeholder="seu_usuario"
-                  value={editando.usuario}
-                  onChange={(e) => alterar("usuario", e.target.value)}
-                />
-              </label>
-
-              <label className="campo">
-                <span>Senha</span>
-                <input
-                  className="entrada"
-                  data-nav
-                  placeholder="sua_senha"
-                  value={editando.senha}
-                  onChange={(e) => alterar("senha", e.target.value)}
-                />
-              </label>
+              {campoTeclado("host", editando.host)}
+              {campoTeclado("usuario", editando.usuario)}
+              {campoTeclado("senha", editando.senha)}
 
               {previa && (
                 <div className="previa">
@@ -245,16 +257,7 @@ export default function Playlists({
               )}
             </>
           ) : (
-            <label className="campo">
-              <span>Endereço da lista</span>
-              <input
-                className="entrada"
-                data-nav
-                placeholder="http://servidor.com/lista.m3u"
-                value={editando.url}
-                onChange={(e) => alterar("url", e.target.value)}
-              />
-            </label>
+            campoTeclado("url", editando.url)
           )}
 
           {erro && <p className="erro">{erro}</p>}
@@ -265,6 +268,15 @@ export default function Playlists({
             </button>
           </div>
         </main>
+
+        {tecladoCampo && (
+          <Teclado
+            titulo={ROTULO_CAMPO[tecladoCampo]}
+            valor={String(editando[tecladoCampo] ?? "")}
+            aoMudar={(valor) => alterar(tecladoCampo, valor)}
+            onFechar={fecharTeclado}
+          />
+        )}
       </div>
     );
   }
