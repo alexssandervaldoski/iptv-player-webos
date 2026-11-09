@@ -1,8 +1,5 @@
 // Constantes e funções compartilhadas pelas partes do Painel
 
-// Quantidade máxima de canais renderizados por vez; a pesquisa refina o resto
-export const LIMITE = 300;
-
 // Segundos de confirmação antes de trocar de canal (CH+ / CH-)
 export const SEGUNDOS_TROCA = 5;
 

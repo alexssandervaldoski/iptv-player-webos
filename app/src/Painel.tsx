@@ -13,7 +13,8 @@ import { agruparVariantes } from "./agrupar";
 import { epgIdDe, programaAgora } from "./epg";
 import { qualidade } from "./texto";
 import { useFavoritos } from "./favoritos";
-import { LIMITE, SEGUNDOS_TROCA, pesoFixo } from "./painelUtil";
+import { SEGUNDOS_TROCA, pesoFixo } from "./painelUtil";
+import { EVENTO_IR_PARA } from "./ListaVirtual";
 import type { Modo } from "./painelUtil";
 
 interface Props {
@@ -61,7 +62,16 @@ export default function Painel({ canais, epg }: Props) {
 
   const entradas = useMemo(() => {
     const base = agruparVariantes(canais, agrupar);
-    return base.map((e) => ({
+    // Escudo contra entradas repetidas (alguns servidores devolvem o
+    // mesmo filme mais de uma vez): uma linha por id. Ids repetidos
+    // também bagunçam o foco, porque o getElementById acha só o primeiro.
+    const vistas = new Set<number>();
+    const unicas = base.filter((e) => {
+      if (vistas.has(e.id)) return false;
+      vistas.add(e.id);
+      return true;
+    });
+    return unicas.map((e) => ({
       ...e,
       favorito: e.variantes.some((v) => urlsFavoritas.has(v.url)),
     }));
@@ -140,8 +150,7 @@ export default function Painel({ canais, epg }: Props) {
       ),
     [ordenadas, grupoAtual, busca, soFavoritos]
   );
-  const visiveis = filtrados.slice(0, LIMITE);
-
+  
   const variante = atual
     ? (atual.variantes.find((v) => v.id === varianteId) ?? atual.variantes[0])
     : null;
@@ -223,13 +232,12 @@ export default function Painel({ canais, epg }: Props) {
   }, [pendente, segundos]);
 
   // Leva o foco de volta ao canal que está tocando
+  // Leva o foco de volta ao canal que está tocando
   const voltarAoPlayer = useCallback(() => {
     if (!atual) return;
-    const el = document.getElementById("canal-" + atual.id);
-    if (el) {
-      el.focus();
-      el.scrollIntoView({ block: "center" });
-    }
+    window.dispatchEvent(
+      new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })
+    );
   }, [atual]);
 
   useNavegacao(() => {
@@ -313,11 +321,11 @@ export default function Painel({ canais, epg }: Props) {
       />
 
       <ColunaCanais
-        itens={visiveis.map((e) => ({
+        itens={filtrados.map((e) => ({
           entrada: e,
           noAr: programaAgora(programasDa(e), agora).atual,
         }))}
-        total={filtrados.length}
+        chaveLista={(soFavoritos ? "F:" : "") + grupoAtual}
         atualId={atual?.id ?? null}
         busca={busca}
         aoDigitarBusca={setBusca}

@@ -1,8 +1,9 @@
 import type { Entrada, Programa } from "./types";
 import Logo from "./Logo";
 import { qualidade } from "./texto";
-import { LIMITE, ROTULO_MODO } from "./painelUtil";
+import { ROTULO_MODO } from "./painelUtil";
 import type { Modo } from "./painelUtil";
+import ListaVirtual from "./ListaVirtual";
 
 // Um item da lista: o canal e o programa que está passando agora
 export interface ItemCanal {
@@ -10,15 +11,30 @@ export interface ItemCanal {
   noAr: Programa | null;
 }
 
+// Altura de cada linha e cartões por linha, por modo.
+// Se alguma linha ficar cortada ou apertada, ajuste os números aqui.
+const ALTURAS: Record<Modo, number> = {
+  lista: 88,
+  pequeno: 100,
+  medio: 115,
+};
+
+const COLUNAS: Record<Modo, number> = {
+  lista: 1,
+  pequeno: 2,
+  medio: 1,
+};
+
 interface Props {
   itens: ItemCanal[];
-  total: number; // total após filtros, para o aviso de limite
   atualId: number | null;
   busca: string;
   aoDigitarBusca(valor: string): void;
   agrupar: boolean;
   ordenar: boolean;
   modo: Modo;
+  // Troca de grupo/favoritos zera a rolagem da lista
+  chaveLista: string;
   aoAlternarAgrupar(): void;
   aoAlternarOrdenar(): void;
   aoTrocarModo(): void;
@@ -28,13 +44,13 @@ interface Props {
 
 export default function ColunaCanais({
   itens,
-  total,
   atualId,
   busca,
   aoDigitarBusca,
   agrupar,
   ordenar,
   modo,
+  chaveLista,
   aoAlternarAgrupar,
   aoAlternarOrdenar,
   aoTrocarModo,
@@ -63,11 +79,22 @@ export default function ColunaCanais({
         </button>
       </div>
 
-      <ul className={"lista modo-" + modo}>
-        {itens.map(({ entrada: e, noAr }) => (
-          <li key={e.id}>
+      {itens.length === 0 ? (
+        <ul className="lista">
+          <li className="vazio">{textoVazio}</li>
+        </ul>
+      ) : (
+        <ListaVirtual
+          itens={itens}
+          alturaItem={ALTURAS[modo]}
+          colunas={COLUNAS[modo]}
+          resetKey={chaveLista}
+          idDe={(it) => "canal-" + it.entrada.id}
+          className={"modo-" + modo}
+          renderizar={({ entrada: e, noAr }, i) => (
             <button
               id={"canal-" + e.id}
+              data-indice={i}
               className={"item" + (atualId === e.id ? " ativo" : "")}
               data-nav
               onClick={() => aoEscolher(e)}
@@ -89,15 +116,8 @@ export default function ColunaCanais({
                 </span>
               )}
             </button>
-          </li>
-        ))}
-        {itens.length === 0 && <li className="vazio">{textoVazio}</li>}
-      </ul>
-
-      {total > LIMITE && (
-        <p className="aviso-limite">
-          Mostrando {LIMITE} de {total}. Use a pesquisa para refinar.
-        </p>
+          )}
+        />
       )}
     </section>
   );
