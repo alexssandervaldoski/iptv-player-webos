@@ -40,7 +40,7 @@ type Situacao = "vazio" | "carregando" | "pronto" | "erro";
 // grandes congelam a TV durante o processamento). Com o cache migrado
 // para IndexedDB o re-download acabou; depois de validar a TV estável,
 // troque para true e o guia volta (cacheado, carrega na hora).
-const EPG_LIGADO = false;
+const EPG_LIGADO = true;
 
 // Estado de uma seção (Ao Vivo, Filmes ou Séries)
 interface EstadoTipo {
