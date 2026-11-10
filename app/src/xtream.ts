@@ -1,5 +1,5 @@
 import type { Canal, Playlist, Tipo } from "./types";
-import { lerCache, gravarCache } from "./cache";
+import { lerCache, gravarCache } from "./comCache";
 
 // Tempo até a cópia guardada vencer
 const TTL = 24 * 3600000; // 24 horas
