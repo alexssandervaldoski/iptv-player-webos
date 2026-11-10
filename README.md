@@ -1,4 +1,4 @@
-# CineBeco IPTV (webOS)
+# CineBeco Player (webOS)
 
 Player de IPTV para estudo pessoal, feito em React + TypeScript para TVs LG webOS.
 Instalado apenas em modo desenvolvedor nas minhas TVs; não é publicado em loja.
