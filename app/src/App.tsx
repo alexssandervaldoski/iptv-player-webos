@@ -14,6 +14,7 @@ import {
   Outlet,
   RouterProvider,
   useLocation,
+  useNavigate,
   useParams,
 } from "react-router-dom";
 import { parseM3U } from "./parseM3U";
@@ -27,6 +28,8 @@ import Secao from "./Secao";
 import Playlists from "./Playlists";
 import TelaFavoritos from "./TelaFavoritos";
 import TelaSerie from "./TelaSerie";
+import TelaParental from "./TelaParental";
+import { lerBloqueados, sessaoLiberada, chaveBloqueio, travarSessao } from "./parental";
 import { criarIndice } from "./indice";
 import "./App.css";
 import Buscar from "./Buscar";
@@ -77,6 +80,9 @@ interface DadosApp {
   aoRemoverPlaylist(id: string): void;
   aoConectarPlaylist(id: string): void;
   aoVisivel(tipo: Tipo): void;
+  canaisTodos: Canal[];
+  bloqueadosCount: number;
+  aoParentalMudou(): void;
   liberarEpg(): void;
   pedirEpg(): void;
 }
@@ -95,9 +101,22 @@ function RotaMenu() {
       canais={d.canais}
       totalPlaylists={d.playlists.length}
       nomePlaylist={d.ativa?.nome ?? null}
+      bloqueadosCount={d.bloqueadosCount}
     />
   );
 }
+
+function RotaParental() {
+  const d = useDados();
+  return (
+    <TelaParental
+      canaisTodos={d.canaisTodos}
+      aoMudar={d.aoParentalMudou}
+      aoVisivel={d.aoVisivel}
+    />
+  );
+}
+
 function RotaPlaylists() {
   const d = useDados();
   return (
@@ -147,8 +166,10 @@ function RotaNaoEncontrada() {
 // Layout raiz: barra superior, avisos e a rota ativa dentro
 function LayoutApp() {
   const d = useDados();
+  const navegar = useNavigate();
   const location = useLocation();
   const noAovivo = location.pathname === "/aovivo";
+  const noParental = location.pathname === "/parental";
   // Guia por rota: no Ao Vivo liga; fora dele, solta da memória (com um
   // provedor grande, são centenas de milhares de programas residentes).
   // As funções são estáveis (useCallback): não causam disparo em cadeia
@@ -157,6 +178,18 @@ function LayoutApp() {
     else d.liberarEpg();
   }, [noAovivo, d.pedirEpg, d.liberarEpg]);
 
+  // A sessão destravada só existe DENTRO da tela Parental: qualquer
+  // troca de rota trava de novo. Assim nenhum caminho de saída (voltar
+  // do navegador, tecla do controle, navegação de histórico) deixa o
+  // bloqueio aberto — era o furo que mostrava itens bloqueados em
+  // Todos e Favoritos
+  useEffect(() => {
+    if (!noParental && sessaoLiberada()) {
+      travarSessao();
+      d.aoParentalMudou();
+    }
+  }, [noParental, d.aoParentalMudou]);
+
   return (
     <div className="app">
       <header className="barra">
@@ -164,6 +197,11 @@ function LayoutApp() {
           <img src="./icon.png" alt="" className="marca-icone" />
           <h1 className="marca-nome">CineBeco Player</h1>
         </div>
+        {import.meta.env.DEV && (
+        <button className="botao" data-nav onClick={() => navegar("/parental")}>
+          Parental
+        </button>
+        )}
         {import.meta.env.DEV && (
           <button
             className="botao botao-arquivo"
@@ -205,6 +243,7 @@ const router = createHashRouter([
       { path: "favoritos", element: <RotaFavoritos /> },
       { path: "serie/:id", element: <RotaSerie /> },
       { path: "buscar", element: <RotaBuscar /> },
+      { path: "parental", element: <RotaParental /> },
       { path: ":secao", element: <RotaSecaoRoteada /> },
       { path: "*", element: <RotaNaoEncontrada /> },
     ],
@@ -259,10 +298,27 @@ export default function App() {
     series: "vazio",
   });
   const recargaFeitaRef = useRef<Record<Tipo, number>>({ aovivo: 0, filmes: 0, series: 0 });
-  const canais = useMemo(
+  const canaisTodos = useMemo(
     () => [...dados.aovivo.canais, ...dados.filmes.canais, ...dados.series.canais],
     [dados]
   );
+  // Controle parental: este número muda quando grupos são bloqueados/
+  // liberados ou a sessão é travada — e o catálogo visível é re-filtrado
+  const [versaoParental, setVersaoParental] = useState(0);
+  const aoParentalMudou = useCallback(() => setVersaoParental((n) => n + 1), []);
+  const canais = useMemo(() => {
+    if (sessaoLiberada()) return canaisTodos;
+    const bloqueados = new Set(lerBloqueados());
+    if (bloqueados.size === 0) return canaisTodos;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    void versaoParental;
+    return canaisTodos.filter((c) => !bloqueados.has(chaveBloqueio(c.tipo, c.grupo)));
+  }, [canaisTodos, versaoParental]);
+  // Quantos grupos estão bloqueados agora (para o rodapé da home)
+  const bloqueadosCount = useMemo(() => {   // ← NOVO
+    void versaoParental; // re-lê quando o bloqueio muda
+    return sessaoLiberada() ? 0 : lerBloqueados().length;
+  }, [versaoParental]);                     // ← NOVO
   // Índice de contagens e nomes: recalculado quando os dados mudam
   const indice = useMemo(() => criarIndice(canais), [canais]);
   const algumCarregando = Object.values(dados).some((b) => b.situacao === "carregando");
@@ -301,6 +357,19 @@ export default function App() {
         });
         setErro(`${ativa.nome}: ${mensagemDeErro(e)}`);
       });
+  }, []);
+    // App em background (tecla HOME da TV, troca de entrada do controle):
+  // trava a sessão destravada — ao voltar, o bloqueio vigora e o PIN é
+  // pedido de novo para gerenciar
+  useEffect(() => {
+    function aoVisibilidade() {
+      if (document.hidden && sessaoLiberada()) {
+        travarSessao();
+        setVersaoParental((n) => n + 1);
+      }
+    }
+    document.addEventListener("visibilitychange", aoVisibilidade);
+    return () => document.removeEventListener("visibilitychange", aoVisibilidade);
   }, []);
   // Grava as playlists quando mudam
   useEffect(() => {
@@ -480,6 +549,9 @@ export default function App() {
     aoRemoverPlaylist: removerPlaylist,
     aoConectarPlaylist: conectarPlaylist,
     aoVisivel: carregarTipo,
+    canaisTodos,
+    bloqueadosCount,
+    aoParentalMudou,
     liberarEpg,
     pedirEpg,
   };

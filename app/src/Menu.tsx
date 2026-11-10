@@ -16,6 +16,7 @@ interface Props {
   canais: Canal[];
   totalPlaylists: number;
   nomePlaylist: string | null;
+  bloqueadosCount: number;
 }
 
 export default function Menu({
@@ -23,6 +24,7 @@ export default function Menu({
   canais,
   totalPlaylists,
   nomePlaylist,
+  bloqueadosCount,
 }: Props) {
   const navigate = useNavigate();
   const { favoritos } = useFavoritos();
@@ -47,13 +49,24 @@ export default function Menu({
     [canais]
   );
 
-  // Recentes: séries sempre; canais e filmes só se ainda existirem
+  // O catálogo de séries está em cena? (a seção só carrega quando visitada)
+  const temCatalogoSeries = useMemo(
+    () => canais.some((c) => c.tipo === "series"),
+    [canais]
+  );
+
+  // Recentes: canais e filmes só se ainda existirem na lista visível;
+  // séries idem quando o catálogo delas está carregado (grupo bloqueado
+  // some da fila), e ficam quando a seção ainda não foi aberta
   const recentes = useMemo(
     () =>
-      lerRecentes().filter(
-        (r) => r.url.startsWith("xtream-series:") || urlsCatalogo.has(r.url)
-      ),
-    [urlsCatalogo]
+      lerRecentes().filter((r) => {
+        if (r.url.startsWith("xtream-series:")) {
+          return !temCatalogoSeries || urlsCatalogo.has(r.url);
+        }
+        return urlsCatalogo.has(r.url);
+      }),
+    [urlsCatalogo, temCatalogoSeries]
   );
 
   // Abre um item da linha de recentes
@@ -103,6 +116,16 @@ export default function Menu({
           <strong>Playlists</strong>
           <span>{totalPlaylists} salvas</span>
         </button>
+
+        <button
+          className="card-menu card-parental"
+          data-nav
+          onClick={() => navigate("/parental")}
+        >
+          <span className="icone">◉</span>
+          <strong>Parental</strong>
+          <span>bloqueio por grupo</span>
+        </button>
       </section>
 
       {/* Busca em destaque, largura total (sem ícone: lupa é emoji) */}
@@ -112,7 +135,7 @@ export default function Menu({
         onClick={() => navigate("/buscar")}
       >
         <strong>Buscar</strong>
-        <span>&emsp; canais, filmes e séries de uma vez</span>
+        <span>&ensp; canais, filmes e séries de uma vez</span>
       </button>
 
       {recentes.length > 0 && (
@@ -139,7 +162,10 @@ export default function Menu({
       <footer className="home-rodape">
         <span>Playlist: {nomePlaylist ?? "nenhuma conectada"}</span>
         <span>{canais.length} itens carregados</span>
-        <span>Versão 2.1.5</span>
+        {bloqueadosCount > 0 && (
+          <span>Parental: {bloqueadosCount} grupos bloqueados</span>
+        )}
+        <span>Versão 2.2.6</span>
       </footer>
     </main>
   );
