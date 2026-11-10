@@ -51,7 +51,7 @@ h1, h2, h3 { color: var(--texto-forte); margin: 0; }
 .menu { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding: 8px 4px 0; overflow-y: auto; }
 
 /* Grade centralizada: max-width cria as bordas laterais da home */
-.home-grade { flex: 1; min-height: 180px; max-width: 1800px; width: 100%; margin: 0 auto; display: grid; grid-template-columns: 1.4fr 1fr 1fr; grid-template-rows: 1fr 1fr; grid-template-areas: "aovivo filmes favoritos" "aovivo series playlists"; gap: 14px; padding: 16px}
+.home-grade { flex: 1; min-height: 1080px; max-width: 2160px; width: 100%; margin: 0 auto; display: grid; grid-template-columns: 1.4fr 1fr 1fr; grid-template-rows: 1fr 1fr; grid-template-areas: "aovivo filmes favoritos" "aovivo series playlists"; gap: 14px; padding: 16px}
 .card-aovivo { grid-area: aovivo; }
 .card-filmes { grid-area: filmes; }
 .card-series { grid-area: series; }

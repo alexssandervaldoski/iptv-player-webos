@@ -478,7 +478,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
                 onClick={alternarTocando}
                 title={tocando ? "Pausar" : "Continuar"}
               >
-                {tocando ? "⏸️" : "▶️"}
+                {tocando ? "⏸" : "▶"}
               </button>
               <button
                 className="botao botao-play"
