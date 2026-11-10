@@ -68,7 +68,8 @@ export default function Menu({
 
   return (
     <main className="menu">
-      {/* Grade de navegação: Ao Vivo alto à esquerda, demais em 2 linhas */}
+      {/* Grade de navegação: Ao Vivo alto à esquerda, demais em 2 linhas.
+          Ícones só em símbolos geométricos: a fonte da TV não tem emoji */}
       <section className="home-grade">
         {SECOES.map((s) => (
           <button
@@ -98,26 +99,25 @@ export default function Menu({
           data-nav
           onClick={() => navigate("/playlists")}
         >
-          <span className="icone">📋</span>
+          <span className="icone">≡</span>
           <strong>Playlists</strong>
           <span>{totalPlaylists} salvas</span>
         </button>
       </section>
 
-      {/* Busca em destaque, largura total */}
+      {/* Busca em destaque, largura total (sem ícone: lupa é emoji) */}
       <button
         className="card-menu card-busca"
         data-nav
         onClick={() => navigate("/buscar")}
       >
-        <span className="icone">🔍</span>
         <strong>Buscar</strong>
-        <span>canais, filmes e séries de uma vez</span>
+        <span>&emsp; canais, filmes e séries de uma vez</span>
       </button>
 
       {recentes.length > 0 && (
         <section className="home-linha">
-          <h3 className="home-titulo">⏱ Continuar assistindo</h3>
+          <h3 className="home-titulo">Continuar assistindo</h3>
           <div className="home-fila">
             {recentes.map((r) => (
               <button
@@ -139,7 +139,7 @@ export default function Menu({
       <footer className="home-rodape">
         <span>Playlist: {nomePlaylist ?? "nenhuma conectada"}</span>
         <span>{canais.length} itens carregados</span>
-        <span>Versão 2.0.5</span>
+        <span>Versão 2.0.6</span>
       </footer>
     </main>
   );

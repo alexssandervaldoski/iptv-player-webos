@@ -47,10 +47,8 @@ function candidatos(): Candidato[] {
 }
 
 // Distância entre dois elementos, na direção pedida.
-// Vizinho alinhado (mesma linha ao ir para os lados, mesma coluna ao
-// ir para cima e para baixo) vence: dentro da banda de alinhamento o
-// desalinhamento quase não conta; fora dela, pesa 8x. É o que impede
-// o cursor de subir ao cabeçalho quando existe item ao lado.
+// Vizinho alinhado vence; barra que atravessa o origem no eixo do
+// movimento (busca full-width da home) vale como alinhamento perfeito.
 function distancia(a: DOMRect, b: DOMRect, dir: Direcao): number {
   const dx = b.left + b.width / 2 - (a.left + a.width / 2);
   const dy = b.top + b.height / 2 - (a.top + a.height / 2);
@@ -62,7 +60,14 @@ function distancia(a: DOMRect, b: DOMRect, dir: Direcao): number {
 
   const horizontal = dir === "dir" || dir === "esq";
   const principal = horizontal ? Math.abs(dx) : Math.abs(dy);
-  const secundario = horizontal ? Math.abs(dy) : Math.abs(dx);
+  let secundario = horizontal ? Math.abs(dy) : Math.abs(dx);
+
+  // A busca full-width contém o card horizontalmente: descer do
+  // Ao Vivo cai nela, não nos recentes
+  const cruza = horizontal
+    ? a.top <= b.top && a.bottom >= b.bottom
+    : b.left <= a.left && b.right >= a.right;
+  if (cruza) secundario = 0;
 
   const banda = horizontal ? a.height * 0.75 : a.width * 0.75;
   if (secundario <= banda) return principal + secundario;

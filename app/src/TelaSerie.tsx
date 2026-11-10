@@ -5,6 +5,7 @@ import type { Episodio, InfoSerie } from "./xtream";
 import type { Canal, Playlist } from "./types";
 import { mensagemDeErro } from "./carregarLista";
 import { useNavegacao } from "./useNavegacao";
+import { useFocoEspacial, focarPrimeiro } from "./useFocoEspacial";
 import { gravarRecente } from "./recentes";
 import { useFavoritos } from "./favoritos";
 
@@ -34,7 +35,8 @@ export default function TelaSerie({ ativa, canais }: Props) {
     [canais, serieId]
   );
 
-  const { favoritos, alternar } = useFavoritos();
+    const { favoritos, alternar } = useFavoritos();
+  useFocoEspacial();
   const [info, setInfo] = useState<InfoSerie | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [erro, setErro] = useState("");
@@ -116,6 +118,22 @@ export default function TelaSerie({ ativa, canais }: Props) {
   const episodioRef = useRef<Episodio | null>(null);
   episodioRef.current = episodio;
 
+  // Foco na tela: ao carregar a série vai ao último episódio assistido
+  // (continuidade, como o "Continuar"), ou ao botão da primeira
+  // temporada; ao fechar o vídeo, volta ao episódio que estava tocando
+  useEffect(() => {
+    if (!info || episodio) return;
+    const t = setTimeout(() => {
+      const alvo =
+        (ultimoId > 0 ? document.getElementById("ep-" + ultimoId) : null) ??
+        document.querySelector<HTMLElement>(".tela-serie-temporadas [data-nav]") ??
+        document.querySelector<HTMLElement>(".tela-serie-episodios [data-nav]");
+      if (alvo) alvo.focus({ preventScroll: true });
+      else focarPrimeiro();
+    }, 50);
+    return () => clearTimeout(t);
+  }, [info, episodio]);
+
   // Guarda a posição do episódio: a cada 5 segundos, ao pausar e ao sair.
   // (NO NÍVEL DO COMPONENTE — dentro de outra função não roda nunca.)
   useEffect(() => {
@@ -194,6 +212,23 @@ export default function TelaSerie({ ativa, canais }: Props) {
     setEpisodio(null);
     setPosicaoInicial(0);
   }, [blocker.state]);
+
+  // Episódio aberto: ←/→ fazem o seek ±10s no vídeo e ficam com o
+  // controle — o foco espacial não escapa para a barra superior
+  useEffect(() => {
+    if (!episodio) return;
+    function aoTecla(e: KeyboardEvent) {
+      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+      e.preventDefault();
+      e.stopPropagation();
+      const v = videoRef.current;
+      if (!v || !isFinite(v.duration) || v.duration <= 0) return;
+      const salto = e.key === "ArrowRight" ? 10 : -10;
+      v.currentTime = Math.max(0, Math.min(v.duration - 1, v.currentTime + salto));
+    }
+    window.addEventListener("keydown", aoTecla, true);
+    return () => window.removeEventListener("keydown", aoTecla, true);
+  }, [episodio]);
 
   // Teclas de voltar do controle (LG/Samsung/GoBack) e Escape/Backspace
   useNavegacao(voltarUmNivel);
@@ -337,6 +372,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
             {(temporada?.episodios ?? []).map((e) => (
               <li key={e.id}>
                 <button
+                  id={"ep-" + e.id}
                   className={"episodio" + (episodio?.id === e.id ? " ativo" : "")}
                   data-nav
                   onClick={() => tocar(e)}
