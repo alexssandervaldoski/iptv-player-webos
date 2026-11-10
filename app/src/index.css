@@ -3,7 +3,7 @@
    ============================================ */
 :root {
   /* Fundos */
-  --fundo: #0f172a;
+  --fundo: #0a111f;
   --fundo-campo: rgba(0, 0, 0, 0.3);
   --fundo-card: rgba(255, 255, 255, 0.06);
 
@@ -12,9 +12,9 @@
   --realce: rgba(255, 255, 255, 0.12);
   --borda: rgba(255, 193, 7, 0.28);
 
-  /* Destaque amarelo do logo */
-  --amarelo: #ffc107;
-  --amarelo-claro: #ffd54f;
+  /* Destaque Azul do logo */
+  --amarelo: #6f7dbb;
+  --amarelo-claro: #2a3c8b;
 
   /* Azul da TV */
   --azul: #4da3ff;

@@ -189,7 +189,9 @@ function LayoutApp() {
       </header>
       {d.erro && <p className="erro">{d.erro}</p>}
       {d.avisoEpg && <p className="erro">{d.avisoEpg}</p>}
-      <Outlet />
+      <div className="conteudo-rota">
+        <Outlet />
+      </div>
     </div>
   );
 }
