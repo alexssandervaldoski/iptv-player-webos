@@ -175,8 +175,9 @@ export default function ColunaCanais({
 }
 
 // Arte do pôster: mostra o logo; sem logo (ou com erro de carga),
-// mostra as iniciais do nome. Sem lazy e sem referer: compatível
-// com o Chromium antigo da TV e com servidores que bloqueiam hotlink
+// mostra as iniciais do nome. O tamanho crítico fica em estilo inline
+// (não depende do App.css): o Chromium antigo da TV calcula mal
+// porcentagens dentro de flex, e assim a capa nunca colapsa.
 function PosterArte({ src, nome }: { src: string; nome: string }) {
   const [errou, setErrou] = useState(false);
   if (!src || errou) {
@@ -188,6 +189,15 @@ function PosterArte({ src, nome }: { src: string; nome: string }) {
       src={src}
       alt=""
       referrerPolicy="no-referrer"
+      style={{
+        position: "static",
+        display: "block",
+        flex: "none",
+        height: 240,
+        width: "auto",
+        maxWidth: "100%",
+        objectFit: "contain",
+      }}
       onError={() => setErrou(true)}
     />
   );

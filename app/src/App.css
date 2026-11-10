@@ -51,7 +51,7 @@ h1, h2, h3 { color: var(--texto-forte); margin: 0; }
 .menu { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 18px; padding: 8px 4px 0; overflow-y: auto; }
 
 /* Grade centralizada: max-width cria as bordas laterais da home */
-.home-grade { flex: 1; min-height: 1080px; max-width: 2160px; width: 100%; margin: 0 auto; display: grid; grid-template-columns: 1.4fr 1fr 1fr; grid-template-rows: 1fr 1fr; grid-template-areas: "aovivo filmes favoritos" "aovivo series playlists"; gap: 14px; padding: 16px}
+.home-grade { flex: 1; min-height: 540px; max-width: 2160px; width: 100%; margin: 0 auto; display: grid; grid-template-columns: 1.4fr 1fr 1fr; grid-template-rows: 1fr 1fr; grid-template-areas: "aovivo filmes favoritos" "aovivo series playlists"; gap: 14px; padding: 16px}
 .card-aovivo { grid-area: aovivo; }
 .card-filmes { grid-area: filmes; }
 .card-series { grid-area: series; }
@@ -253,12 +253,6 @@ h1, h2, h3 { color: var(--texto-forte); margin: 0; }
 .troca-tempo { display: flex; align-items: center; gap: 6px; flex-shrink: 0; opacity: 0.85; }
 .troca-tempo span { font-size: 0.85rem; white-space: nowrap; }
 
-/* ===== Pôsteres: layout à prova de TV (sem absolute/flex elastico) ===== */
-.poster-arte { position: static; flex: none; height: 240px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.04); border-radius: 8px; overflow: hidden; }
-.poster-img { position: static; top: auto; right: auto; bottom: auto; left: auto; width: 100%; height: 100%; object-fit: contain; padding: 6px; box-sizing: border-box; }
-
-/* Diagnóstico de tecla (temporário) */
-.debug-tecla { position: absolute; top: 12px; right: 12px; z-index: 20; padding: 6px 12px; border-radius: 8px; background: rgba(0, 0, 0, 0.8); color: #9ecbff; font-size: 0.8rem; pointer-events: none; }
-
-/* ===== Grade central: altura fixa (não estica na TV) ===== */
-/*.home-grade { flex: none; grid-template-rows: 140px 140px; }*/
+/* ===== Pôsteres: layout à prova de TV v2 (tudo em px, sem porcentagem) ===== */
+.poster-arte { position: static; flex: none; width: 100%; height: 240px; display: flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, 0.04); border-radius: 8px; overflow: hidden; }
+.poster-img { position: static; top: auto; right: auto; bottom: auto; left: auto; display: block; width: auto; height: 240px; max-width: 100%; object-fit: contain; padding: 6px; box-sizing: border-box; }
