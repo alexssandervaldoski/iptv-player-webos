@@ -13,6 +13,7 @@ import {
   Navigate,
   Outlet,
   RouterProvider,
+  useLocation,
   useParams,
 } from "react-router-dom";
 import { parseM3U } from "./parseM3U";
@@ -72,6 +73,8 @@ interface DadosApp {
   aoRemoverPlaylist(id: string): void;
   aoConectarPlaylist(id: string): void;
   aoVisivel(tipo: Tipo): void;
+  liberarEpg(): void;
+  pedirEpg(): void;
 }
 
 const CtxDados = createContext<DadosApp | null>(null);
@@ -139,8 +142,9 @@ function RotaSecaoRoteada() {
   useEffect(() => {
     if (tipo === "aovivo" || tipo === "filmes" || tipo === "series") {
       d.aoVisivel(tipo);
+      if (tipo === "aovivo") d.pedirEpg();
     }
-  }, [tipo, d.aoVisivel]);
+  }, [tipo, d.aoVisivel, d.pedirEpg]);
 
   return <Secao canais={d.canais} epg={d.epg} indice={d.indice} />;
 }
@@ -152,6 +156,13 @@ function RotaNaoEncontrada() {
 // Layout raiz: barra superior, avisos e a rota ativa dentro
 function LayoutApp() {
   const d = useDados();
+  const location = useLocation();
+  const noAovivo = location.pathname === "/aovivo";
+  // Fora do Ao Vivo o guia não é usado: solta da memória — com um
+  // provedor grande, são centenas de milhares de programas residentes
+  useEffect(() => {
+    if (!noAovivo) d.liberarEpg();
+  }, [noAovivo]);
   return (
     <div className="app">
       <header className="barra">
@@ -224,6 +235,12 @@ export default function App() {
   const [epg, setEpg] = useState<Epg | null>(null);
   const [erro, setErro] = useState("");
   const [avisoEpg, setAvisoEpg] = useState("");
+  const [epgPedido, setEpgPedido] = useState(0);
+  const liberarEpg = useCallback(() => setEpg(null), []);
+  const pedirEpg = useCallback(() => {
+    setQuerEpg(true);
+    setEpgPedido((n) => n + 1);
+  }, []);
   // Mudar este número força o app a baixar de novo (botão Atualizar)
   const [recarga, setRecarga] = useState(0);
   // O guia (EPG) só entra quando há canais ao vivo em cena
@@ -266,7 +283,7 @@ export default function App() {
     if (!ativa || ativa.modo !== "xtream") return;
 
     // Canais ao vivo precisam do guia; os outros, não
-    if (tipo === "aovivo") setQuerEpg(true);
+    if (tipo === "aovivo") pedirEpg();
 
     const forcar = recargaFeitaRef.current[tipo] !== recargaRef.current;
     const situacao = situacaoRef.current[tipo];
@@ -297,7 +314,7 @@ export default function App() {
         });
         setErro(`${ativa.nome}: ${mensagemDeErro(e)}`);
       });
-  }, []);
+    }, [urlEpg, recarga, querEpg, epgPedido]);
 
   // Grava as playlists quando mudam
   useEffect(() => {
@@ -502,6 +519,8 @@ export default function App() {
     aoRemoverPlaylist: removerPlaylist,
     aoConectarPlaylist: conectarPlaylist,
     aoVisivel: carregarTipo,
+    liberarEpg,
+    pedirEpg,
   };
 
   return (

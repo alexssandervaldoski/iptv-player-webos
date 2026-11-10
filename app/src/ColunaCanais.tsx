@@ -184,10 +184,12 @@ function PosterArte({ src, nome }: { src: string; nome: string }) {
     return <span className="poster-vazio">{nome.slice(0, 2).toUpperCase()}</span>;
   }
   return (
-    <img
+        <img
       className="poster-img"
       src={src}
       alt=""
+      loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       style={{
         position: "static",

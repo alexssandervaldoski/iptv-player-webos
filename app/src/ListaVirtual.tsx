@@ -5,10 +5,20 @@ import type { KeyboardEvent, ReactNode } from "react";
 // (usado pelo botão "voltar ao player" do Painel)
 export const EVENTO_IR_PARA = "cinebeco:ir-para-canal";
 
-// Linhas extras renderizadas além do que cabe na tela
-const BUFFER = 4;
-// Estimativa de linhas por tela antes da primeira medição
-const POR_TELA_INICIAL = 14;
+// Linhas extras renderizadas além do que cabe na tela. Na grade
+// (pôsteres) é menor: cada capa é uma imagem grande e a memória
+// da TV é pouca
+const BUFFER_LISTA = 4;
+const BUFFER_GRADE = 2;
+
+// Estimativa de linhas por tela ANTES da primeira medição: calculada
+// pela altura do item, não fixa — senão a grade montava linhas demais
+// no instante de entrada (era o estouro na TV)
+function estimarPorTela(alturaItem: number): number {
+  const alturaTela = (typeof window !== "undefined" && window.innerHeight) || 1080;
+  return Math.max(2, Math.ceil(alturaTela / alturaItem) + 1);
+}
+
 // Quantas esperas (em frames) o foco tenta achar o item vizinho
 const TENTATIVAS_FOCO = 30;
 
@@ -36,7 +46,7 @@ export default function ListaVirtual<T>({
 }: Props<T>) {
   const containerRef = useRef<HTMLDivElement>(null);
   const [inicio, setInicio] = useState(0); // primeira linha visível
-  const [porTela, setPorTela] = useState(POR_TELA_INICIAL);
+  const [porTela, setPorTela] = useState(() => estimarPorTela(alturaItem));
   const rafRolagem = useRef(0);
 
   // Espelhos em ref: os tratadores leem sempre o valor atual
@@ -54,15 +64,35 @@ export default function ListaVirtual<T>({
     setInicio(0);
   }, [resetKey]);
 
-  // Quantas linhas cabem, medido de verdade quando o tamanho muda
+  // Quantas linhas cabem, medido de verdade quando o tamanho muda.
+  // ResizeObserver onde existe (PC, webOS 6+); nos Chromiums antigos
+  // da TV, medição na montagem + no resize da janela. Sem essa
+  // reserva, o valor inicial valia para sempre na TV e a grade
+  // montava ~66 capas de uma vez (estouro de memória)
   useEffect(() => {
     const c = containerRef.current;
-    if (!c || typeof ResizeObserver === "undefined") return;
-    const observador = new ResizeObserver(() => {
-      setPorTela(Math.max(1, Math.ceil(c.clientHeight / alturaRef.current)));
-    });
-    observador.observe(c);
-    return () => observador.disconnect();
+    if (!c) return;
+    if (typeof ResizeObserver !== "undefined") {
+      const observador = new ResizeObserver(() => {
+        setPorTela(Math.max(1, Math.ceil(c.clientHeight / alturaRef.current)));
+      });
+      observador.observe(c);
+      return () => observador.disconnect();
+    }
+    function medir() {
+      const el = containerRef.current;
+      if (!el) return;
+      setPorTela(Math.max(1, Math.ceil(el.clientHeight / alturaRef.current)));
+    }
+    medir();
+    const t1 = setTimeout(medir, 200);
+    const t2 = setTimeout(medir, 900);
+    window.addEventListener("resize", medir);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      window.removeEventListener("resize", medir);
+    };
   }, []);
 
   function aplicarRolagem() {
@@ -144,10 +174,11 @@ export default function ListaVirtual<T>({
     return () => window.removeEventListener(EVENTO_IR_PARA, ir);
   }, [idDe]);
 
+  const bufferLinhas = colunas > 1 ? BUFFER_GRADE : BUFFER_LISTA;
   const totalLinhas = Math.max(1, Math.ceil(itens.length / colunas));
   const linhaAtual = Math.min(inicio, totalLinhas - 1);
-  const primeiro = Math.max(0, linhaAtual - BUFFER);
-  const ultimo = Math.min(totalLinhas, linhaAtual + porTela + BUFFER);
+  const primeiro = Math.max(0, linhaAtual - bufferLinhas);
+  const ultimo = Math.min(totalLinhas, linhaAtual + porTela + bufferLinhas);
 
   const linhas: { indice: number; fatia: T[] }[] = [];
   for (let l = primeiro; l < ultimo; l++) {
