@@ -1,8 +1,32 @@
 import type { Tipo } from "./types";
+import { nomeBase } from "./texto";
 
 const CHAVE_PIN = "cinebeco:parental:pin";
 // v2: a v1 truncava nomes de grupo que contêm "|" (ex.: "Filmes | Acao")
 const CHAVE_GRUPOS = "cinebeco:parental:grupos:v2";
+const CHAVE_CANAIS = "cinebeco:parental:canais:v1";
+
+// A chave acompanha as versões HD/FHD do mesmo canal sem guardar a URL.
+export function chaveCanal(playlist: string | null, canal: { grupo: string; nome: string }): string {
+  return JSON.stringify([playlist, canal.grupo, nomeBase(canal.nome) || canal.nome]);
+}
+
+export function lerCanaisBloqueados(): string[] {
+  try {
+    const dados: unknown = JSON.parse(localStorage.getItem(CHAVE_CANAIS) ?? "[]");
+    return Array.isArray(dados) ? dados.filter((chave): chave is string => typeof chave === "string") : [];
+  } catch {
+    return [];
+  }
+}
+
+export function gravarCanaisBloqueados(chaves: string[]): void {
+  try {
+    localStorage.setItem(CHAVE_CANAIS, JSON.stringify(chaves));
+  } catch {
+    // O catálogo continua disponível se o armazenamento falhar.
+  }
+}
 
 // Separador interno: caractere de controle, que nunca aparece em
 // nome de grupo real

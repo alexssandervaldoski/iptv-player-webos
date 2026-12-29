@@ -45,7 +45,7 @@ interface Props {
   tv?: boolean;
   aoFavoritar?(entrada: Entrada): void;
   aoCadeado?(entrada: Entrada): void;
-  grupoLiberado?: string | null;
+  estaLiberado?(entrada: Entrada): boolean;
   // Clique numa série do catálogo: abre a tela de detalhes
   aoAbrirSerie(idSerie: number): void;
   textoVazio: string;
@@ -67,7 +67,7 @@ export default function ColunaCanais({
   tv,
   aoFavoritar,
   aoCadeado,
-  grupoLiberado,
+  estaLiberado,
   aoAbrirSerie,
   textoVazio,
 }: Props) {
@@ -187,9 +187,9 @@ export default function ColunaCanais({
               )}
               {aoCadeado && (
                 <button className="botao acao-canal" data-nav data-acao-canal="parental"
-                  aria-label={(grupoLiberado === e.grupo ? "Bloquear novamente " : "Bloquear grupo ") + e.grupo}
+                  aria-label={(estaLiberado?.(e) ? "Bloquear novamente " : "Bloquear canal ") + e.nome}
                   onClick={() => aoCadeado(e)}>
-                  {grupoLiberado === e.grupo ? "🔓" : "🔒"}
+                  {estaLiberado?.(e) ? "🔓" : "🔒"}
                 </button>
               )}
               </div>

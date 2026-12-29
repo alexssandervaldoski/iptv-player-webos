@@ -18,8 +18,10 @@ import { EVENTO_IR_PARA } from "./ListaVirtual";
 import { consumirPedido } from "./pedidoAbrir";
 import { gravarRecente } from "./recentes";
 import { posicaoDe, gravarPosicao, usePosicoes } from "./posicoesFilmes";
-import { chaveBloqueio, gravarBloqueados, lerBloqueados } from "./parental";
+import { chaveBloqueio, chaveCanal, gravarCanaisBloqueados, lerBloqueados, lerCanaisBloqueados } from "./parental";
 import ParentalRapido from "./ParentalRapido";
+import type { AlvoParental } from "./ParentalRapido";
+import { gravarAoVivo, lerAoVivo } from "./memoriaAoVivo";
 
 interface Props {
   canais: Canal[];
@@ -27,6 +29,7 @@ interface Props {
   tipo?: Tipo;
   aoVivoCompleto: Canal[];
   aoParentalMudou(): void;
+  playlistId: string | null;
 }
 
 const EH_TV = /Web0S|webOS|SmartTV|LG Media Center/i.test(navigator.userAgent);
@@ -40,15 +43,19 @@ const TECLAS_CONTROLE: Record<number, string> = {
   40: "ArrowDown",
 };
 
-export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, aoParentalMudou }: Props) {
+export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, aoParentalMudou, playlistId }: Props) {
   const navigate = useNavigate();
   const { favoritos, alternar } = useFavoritos();
   const posicoes = usePosicoes();
   useFocoEspacial();
 
   const [teatro, setTeatro] = useState(false);
-  const [grupo, setGrupo] = useState("Todos");
-  const [soFavoritos, setSoFavoritos] = useState(false);
+  const aoVivo = tipo === "aovivo";
+  const [memoria] = useState(() => lerAoVivo(aoVivo ? playlistId : null));
+  const ultimaMemoria = useRef(memoria);
+  const retomadaFeita = useRef(false);
+  const [grupo, setGrupo] = useState(memoria.grupo);
+  const [soFavoritos, setSoFavoritos] = useState(memoria.favoritos);
   const [busca, setBusca] = useState("");
   const [agrupar, setAgrupar] = useState(true);
   const [ordenar, setOrdenar] = useState(false);
@@ -61,15 +68,19 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
   const [avisoSeek, setAvisoSeek] = useState("");
   const [faixasLegenda, setFaixasLegenda] = useState(0);
   const [legendaAtiva, setLegendaAtiva] = useState(-1);
-  const [grupoLiberado, setGrupoLiberado] = useState<string | null>(null);
-  const [modal, setModal] = useState<{ alvo: string | null } | null>(null);
+  const [liberado, setLiberado] = useState<AlvoParental | null>(null);
+  const [modal, setModal] = useState<{ alvo: AlvoParental | null } | null>(null);
   const focoParental = useRef<HTMLElement | null>(null);
-  const aoVivo = tipo === "aovivo";
   const canais = useMemo(() => {
-    if (grupoLiberado === null) return visiveis;
+    if (!liberado) return visiveis;
     const ids = new Set(visiveis.map((c) => c.id));
-    return [...visiveis, ...aoVivoCompleto.filter((c) => c.grupo === grupoLiberado && !ids.has(c.id))];
-  }, [aoVivoCompleto, grupoLiberado, visiveis]);
+    const bloqueados = new Set(lerCanaisBloqueados());
+    return [...visiveis, ...aoVivoCompleto.filter((c) => {
+      if (ids.has(c.id) || c.grupo !== liberado.grupo) return false;
+      const chave = chaveCanal(playlistId, c);
+      return liberado.tipo === "canal" ? chave === liberado.id : !bloqueados.has(chave);
+    })];
+  }, [aoVivoCompleto, liberado, playlistId, visiveis]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
@@ -100,6 +111,7 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
 
   // Começa no filtro selecionado para manter a lista disponível ao entrar.
   useEffect(() => {
+    if (aoVivo) return;
     const t = setTimeout(() => {
       const grupoEl = document.querySelector<HTMLElement>(
         ".coluna-grupos .item.ativo"
@@ -108,7 +120,7 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
       else focarPrimeiro();
     }, 50);
     return () => clearTimeout(t);
-  }, []);
+  }, [aoVivo]);
 
   const urlsFavoritas = useMemo(
     () => new Set(favoritos.map((f) => f.url)),
@@ -310,39 +322,46 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
     });
   }, []);
 
-  function abrirParental(alvo: string | null) {
+  function abrirParental(alvo: AlvoParental | null) {
     focoParental.current = document.activeElement as HTMLElement | null;
     setModal({ alvo });
   }
 
-  function fecharCanalDoGrupo(nome: string | null) {
-    if (atual?.grupo !== nome) return;
+  function fecharCanalDoBloqueio(item: AlvoParental | null) {
+    if (!item || !atual || (item.tipo === "grupo" ? atual.grupo !== item.grupo : chaveCanal(playlistId, atual) !== item.id)) return;
     setAtual(null);
     setVarianteId(null);
   }
 
   function travarNovamente() {
-    fecharCanalDoGrupo(grupoLiberado);
-    if (grupo === grupoLiberado) setGrupo("Todos");
-    setGrupoLiberado(null);
+    fecharCanalDoBloqueio(liberado);
+    if (liberado?.tipo === "grupo" && grupo === liberado.grupo) setGrupo("Todos");
+    setLiberado(null);
     fecharParental();
   }
 
-  function autorizarParental(nome: string) {
+  function autorizarParental(item: AlvoParental) {
     if (!modal) return;
-    const chave = chaveBloqueio("aovivo", nome);
-    const bloqueados = lerBloqueados();
-    if (modal.alvo !== null) {
-      gravarBloqueados(bloqueados.includes(chave) ? bloqueados : [...bloqueados, chave]);
-      fecharCanalDoGrupo(nome);
+    if (modal.alvo) {
+      const bloqueados = new Set(lerCanaisBloqueados());
+      bloqueados.add(item.id);
+      gravarCanaisBloqueados([...bloqueados]);
+      fecharCanalDoBloqueio(item);
       aoParentalMudou();
-    } else if (bloqueados.includes(chave)) {
-      if (grupoLiberado !== nome) fecharCanalDoGrupo(grupoLiberado);
-      setGrupoLiberado(nome);
-      setGrupo(nome);
+    } else {
+      if (liberado?.id !== item.id) fecharCanalDoBloqueio(liberado);
+      setLiberado(item);
+      setGrupo(item.grupo);
       setSoFavoritos(false);
       setBusca("");
     }
+    fecharParental();
+  }
+
+  function removerBloqueio(item: AlvoParental) {
+    gravarCanaisBloqueados(lerCanaisBloqueados().filter((chave) => chave !== item.id));
+    if (liberado?.id === item.id) setLiberado(null);
+    aoParentalMudou();
     fecharParental();
   }
 
@@ -406,14 +425,30 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
   const sairTelaCheia = useCallback(async () => {
     ocultarGuia();
     setImersivo(false);
-    if (telaCheiaAoVivo) telaCheiaRef.current?.focus({ preventScroll: true });
+    if (aoVivo && atual && filtrados.some((e) => e.id === atual.id)) {
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })));
+    } else {
+      telaCheiaRef.current?.focus({ preventScroll: true });
+    }
     if (!document.fullscreenElement) return;
     try {
       await document.exitFullscreen();
     } catch {
       // ignora
     }
-  }, [ocultarGuia, telaCheiaAoVivo]);
+  }, [aoVivo, atual, filtrados, ocultarGuia]);
+
+  // No PC, Escape pode sair pelo navegador, sem passar pelo botão do app.
+  useEffect(() => {
+    if (!aoVivo || EH_TV) return;
+    function mudouTelaCheia() {
+      if (!document.fullscreenElement && atual && filtrados.some((e) => e.id === atual.id)) {
+        window.dispatchEvent(new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id }));
+      }
+    }
+    document.addEventListener("fullscreenchange", mudouTelaCheia);
+    return () => document.removeEventListener("fullscreenchange", mudouTelaCheia);
+  }, [aoVivo, atual, filtrados]);
 
   const voltarDaTelaCheia = useCallback(() => {
     if (guiaAberto) {
@@ -552,16 +587,43 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
   // estiver em cena, abre o canal pedido pela URL e leva o foco até ele.
   // Espera a seção ter dados (entradas vazias = ainda carregando).
   useEffect(() => {
-    if (entradas.length === 0) return;
+    if (aoVivo ? aoVivoCompleto.length === 0 : entradas.length === 0) return;
     const url = consumirPedido();
-    if (!url) return;
-    const alvo = entradas.find((e) => e.variantes.some((v) => v.url === url));
-    if (!alvo) return;
-    escolher(alvo);
-    window.dispatchEvent(
-      new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + alvo.id })
-    );
-  }, [entradas, escolher]);
+    const pedido = url ? entradas.find((e) => e.variantes.some((v) => v.url === url)) : null;
+    const primeiraVez = aoVivo && !retomadaFeita.current;
+    if (!pedido && !primeiraVez) return;
+    retomadaFeita.current = true;
+    const alvo = pedido ?? entradas.find((e) => chaveCanal(playlistId, e) === memoria.canal);
+    const estaNaLista = alvo && filtrados.some((e) => e.id === alvo.id);
+    if (alvo) {
+      escolher(alvo);
+      if (pedido && !estaNaLista && aoVivo) {
+        setGrupo(alvo.grupo);
+        setSoFavoritos(false);
+        setBusca("");
+      }
+    }
+    if (alvo && (pedido || estaNaLista)) {
+      requestAnimationFrame(() => window.dispatchEvent(new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + alvo.id })));
+    } else if (document.activeElement === document.body) {
+      document.querySelector<HTMLElement>(".coluna-grupos .item.ativo")?.focus({ preventScroll: true });
+    }
+  }, [aoVivo, aoVivoCompleto, entradas, escolher, filtrados, memoria, playlistId]);
+
+  useEffect(() => {
+    if (!aoVivo || !retomadaFeita.current) return;
+    const dados = ultimaMemoria.current;
+    const grupoVisivel = grupo === "Todos" || visiveis.some((c) => c.grupo === grupo);
+    const canalVisivel = atual && visiveis.some((c) => c.id === atual.id);
+    const nova = {
+      grupo: grupoVisivel ? grupo : dados.grupo,
+      favoritos: grupoVisivel ? soFavoritos : dados.favoritos,
+      canal: canalVisivel ? chaveCanal(playlistId, atual) : dados.canal,
+    };
+    if (nova.grupo === dados.grupo && nova.favoritos === dados.favoritos && nova.canal === dados.canal) return;
+    ultimaMemoria.current = nova;
+    gravarAoVivo(playlistId, nova);
+  }, [aoVivo, aoVivoCompleto, atual, grupo, playlistId, soFavoritos, visiveis]);
 
   useNavegacao(() => {
     if (modal) {
@@ -596,7 +658,19 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
 
   const prog = atual ? programaAgora(programasDa(atual), agora) : null;
   const favoritoAtual = variante ? urlsFavoritas.has(variante.url) : false;
-  const gruposBloqueados = modal && modal.alvo === null ? new Set(lerBloqueados()) : null;
+  const opcoesParentais = new Map<string, AlvoParental>();
+  if (modal && modal.alvo === null) {
+    const grupos = new Set(lerBloqueados());
+    const bloqueados = new Set(lerCanaisBloqueados());
+    for (const c of aoVivoCompleto) {
+      const grupoId = chaveBloqueio("aovivo", c.grupo);
+      const canalId = chaveCanal(playlistId, c);
+      if (grupos.has(grupoId)) opcoesParentais.set(grupoId, { tipo: "grupo", id: grupoId, nome: c.grupo, grupo: c.grupo });
+      if (bloqueados.has(canalId) && !grupos.has(grupoId)) {
+        opcoesParentais.set(canalId, { tipo: "canal", id: canalId, nome: c.nome, grupo: c.grupo });
+      }
+    }
+  }
 
   if (imersivo && !telaCheiaAoVivo && atual && variante) {
     return (
@@ -658,12 +732,13 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
         tv={EH_TV}
         aoFavoritar={aoVivo ? favoritarCanal : undefined}
         aoCadeado={aoVivo ? (entrada) => {
-          if (entrada.grupo === grupoLiberado) {
+          const id = chaveCanal(playlistId, entrada);
+          if (liberado?.id === id) {
             focoParental.current = document.activeElement as HTMLElement | null;
             travarNovamente();
-          } else abrirParental(entrada.grupo);
+          } else abrirParental({ tipo: "canal", id, nome: entrada.nome, grupo: entrada.grupo });
         } : undefined}
-        grupoLiberado={grupoLiberado}
+        estaLiberado={aoVivo ? (entrada) => liberado?.id === chaveCanal(playlistId, entrada) : undefined}
         textoVazio={soFavoritos ? "Nenhum favorito nesta seção." : "Nada encontrado"}
       />
 
@@ -793,11 +868,10 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
       {modal && (
         <ParentalRapido
           alvo={modal.alvo}
-          bloqueados={gruposBloqueados ? [...new Set(aoVivoCompleto
-            .filter((c) => gruposBloqueados.has(chaveBloqueio("aovivo", c.grupo)))
-            .map((c) => c.grupo))] : []}
-          liberado={grupoLiberado}
+          bloqueados={[...opcoesParentais.values()]}
+          liberado={liberado}
           aoAutorizar={autorizarParental}
+          aoRemoverBloqueio={removerBloqueio}
           aoTravar={travarNovamente}
           aoFechar={fecharParental}
           aoConfigurar={() => navigate("/parental")}

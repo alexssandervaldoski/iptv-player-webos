@@ -10,12 +10,13 @@ import type { Indice } from "./indice";
 interface Props {
   canais: Canal[];
   canaisTodos: Canal[];
+  playlistId: string | null;
   aoParentalMudou(): void;
   epg: Epg | null;
   indice: Indice;
 }
 
-export default function Secao({ canais, canaisTodos, epg, indice, aoParentalMudou }: Props) {
+export default function Secao({ canais, canaisTodos, epg, indice, aoParentalMudou, playlistId }: Props) {
   const { secao } = useParams();
   const navigate = useNavigate();
   const { favoritos } = useFavoritos();
@@ -79,7 +80,7 @@ export default function Secao({ canais, canaisTodos, epg, indice, aoParentalMudo
       </nav>
 
       {/* key: reinicia o Painel ao trocar de seção */}
-      <Painel key={atual.id} canais={doTipo} epg={epg} tipo={atual.id} aoVivoCompleto={aoVivoCompleto} aoParentalMudou={aoParentalMudou} />
+      <Painel key={JSON.stringify([atual.id, playlistId])} canais={doTipo} epg={epg} tipo={atual.id} aoVivoCompleto={aoVivoCompleto} aoParentalMudou={aoParentalMudou} playlistId={playlistId} />
     </div>
   );
 }

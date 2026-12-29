@@ -29,7 +29,7 @@ import Playlists from "./Playlists";
 import TelaFavoritos from "./TelaFavoritos";
 import TelaSerie from "./TelaSerie";
 import TelaParental from "./TelaParental";
-import { lerBloqueados, sessaoLiberada, chaveBloqueio, travarSessao } from "./parental";
+import { lerBloqueados, lerCanaisBloqueados, sessaoLiberada, chaveBloqueio, chaveCanal, travarSessao } from "./parental";
 import { criarIndice } from "./indice";
 import "./App.css";
 import Buscar from "./Buscar";
@@ -158,7 +158,7 @@ function RotaSecaoRoteada() {
       d.aoVisivel(tipo);
     }
   }, [tipo, d.aoVisivel]);
-  return <Secao canais={d.canais} canaisTodos={d.canaisTodos} epg={d.epg} indice={d.indice} aoParentalMudou={d.aoParentalMudou} />;
+  return <Secao canais={d.canais} canaisTodos={d.canaisTodos} epg={d.epg} indice={d.indice} aoParentalMudou={d.aoParentalMudou} playlistId={d.ativaId} />;
 }
 function RotaNaoEncontrada() {
   return <Navigate to="/" replace />;
@@ -309,11 +309,13 @@ export default function App() {
   const canais = useMemo(() => {
     if (sessaoLiberada()) return canaisTodos;
     const bloqueados = new Set(lerBloqueados());
-    if (bloqueados.size === 0) return canaisTodos;
+    const canaisBloqueados = new Set(lerCanaisBloqueados());
+    if (bloqueados.size === 0 && canaisBloqueados.size === 0) return canaisTodos;
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     void versaoParental;
-    return canaisTodos.filter((c) => !bloqueados.has(chaveBloqueio(c.tipo, c.grupo)));
-  }, [canaisTodos, versaoParental]);
+    return canaisTodos.filter((c) => !bloqueados.has(chaveBloqueio(c.tipo, c.grupo))
+      && (c.tipo !== "aovivo" || !canaisBloqueados.has(chaveCanal(ativaId, c))));
+  }, [ativaId, canaisTodos, versaoParental]);
   // Quantos grupos estão bloqueados agora (para o rodapé da home)
   const bloqueadosCount = useMemo(() => {   // ← NOVO
     void versaoParental; // re-lê quando o bloqueio muda

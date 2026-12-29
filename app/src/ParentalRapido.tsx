@@ -2,17 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent, KeyboardEvent } from "react";
 import { conferirPin, temPin } from "./parental";
 
+export interface AlvoParental {
+  tipo: "grupo" | "canal";
+  id: string;
+  nome: string;
+  grupo: string;
+}
+
 interface Props {
-  alvo: string | null;
-  bloqueados: string[];
-  liberado: string | null;
-  aoAutorizar(grupo: string): void;
+  alvo: AlvoParental | null;
+  bloqueados: AlvoParental[];
+  liberado: AlvoParental | null;
+  aoAutorizar(alvo: AlvoParental): void;
+  aoRemoverBloqueio(alvo: AlvoParental): void;
   aoTravar(): void;
   aoFechar(): void;
   aoConfigurar(): void;
 }
 
-export default function ParentalRapido({ alvo, bloqueados, liberado, aoAutorizar, aoTravar, aoFechar, aoConfigurar }: Props) {
+export default function ParentalRapido({ alvo, bloqueados, liberado, aoAutorizar, aoRemoverBloqueio, aoTravar, aoFechar, aoConfigurar }: Props) {
   const [pin, setPin] = useState("");
   const [erro, setErro] = useState("");
   const [autorizado, setAutorizado] = useState(false);
@@ -53,17 +61,23 @@ export default function ParentalRapido({ alvo, bloqueados, liberado, aoAutorizar
       <div className="parental-rapido" ref={dialogo} data-nav-modal role="dialog" aria-modal="true"
         aria-labelledby="titulo-parental-rapido" onKeyDown={aoTeclar}>
         <h2 id="titulo-parental-rapido">Controle parental</h2>
-        {alvo !== null && <p>Bloquear o grupo <strong>{alvo}</strong>?</p>}
+        {alvo && <p>Bloquear o canal <strong>{alvo.nome}</strong>?</p>}
         {!configurado ? (
           <button className="botao" data-nav data-foco-inicial onClick={aoConfigurar}>Configurar PIN</button>
         ) : autorizado ? (
           <div className="parental-grupos">
-            {bloqueados.length ? <p>Escolha um grupo para liberar nesta seção.</p> : <p>Nenhum grupo bloqueado em Ao Vivo.</p>}
-            {bloqueados.map((grupo, i) => (
-              <button key={grupo} className="item" data-nav data-foco-inicial={i === 0 ? "" : undefined}
-                onClick={() => grupo === liberado ? aoTravar() : aoAutorizar(grupo)}>
-                {grupo}<span>{grupo === liberado ? "Bloquear novamente" : "Liberar"}</span>
-              </button>
+            {bloqueados.length ? <p>Escolha o que liberar em Ao Vivo.</p> : <p>Nenhum canal ou grupo bloqueado.</p>}
+            {bloqueados.map((item, i) => (
+              <div className="linha-canal" key={item.id}>
+                <button className="item" data-nav data-foco-inicial={i === 0 ? "" : undefined}
+                  onClick={() => item.id === liberado?.id ? aoTravar() : aoAutorizar(item)}>
+                  {item.nome}<span>{item.id === liberado?.id ? "Bloquear novamente" : item.tipo === "grupo" ? "Liberar grupo" : "Liberar canal"}</span>
+                </button>
+                {item.tipo === "canal" && (
+                  <button className="botao acao-canal" data-nav aria-label={"Remover bloqueio de " + item.nome}
+                    onClick={() => aoRemoverBloqueio(item)}>Remover bloqueio</button>
+                )}
+              </div>
             ))}
           </div>
         ) : (
@@ -74,11 +88,11 @@ export default function ParentalRapido({ alvo, bloqueados, liberado, aoAutorizar
                 data-nav data-foco-inicial value={pin} onChange={(evento) => setPin(evento.target.value.replace(/\D/g, ""))} />
             </label>
             {erro && <p role="alert">{erro}</p>}
-            <button className="botao botao-principal" data-nav type="submit">{alvo === null ? "Ver grupos bloqueados" : "Bloquear grupo"}</button>
+            <button className="botao botao-principal" data-nav type="submit">{alvo === null ? "Ver bloqueados" : "Bloquear canal"}</button>
           </form>
         )}
         {!autorizado && liberado !== null && alvo === null && (
-          <button className="botao" data-nav onClick={aoTravar}>Bloquear novamente {liberado}</button>
+          <button className="botao" data-nav onClick={aoTravar}>Bloquear novamente {liberado.nome}</button>
         )}
         <button className="botao" data-nav data-foco-inicial={autorizado && !bloqueados.length ? "" : undefined} onClick={aoFechar}>Fechar</button>
       </div>
