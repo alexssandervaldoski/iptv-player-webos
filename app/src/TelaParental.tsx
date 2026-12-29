@@ -115,6 +115,7 @@ export default function TelaParental({ canaisTodos, aoMudar, aoVisivel }: Props)
           type="password"
           inputMode="numeric"
           maxLength={4}
+          data-nav
           value={valor}
           onChange={(e) => {
             const soNumeros = e.target.value.replace(/\D/g, "").slice(0, 4);
@@ -128,6 +129,10 @@ export default function TelaParental({ canaisTodos, aoMudar, aoVisivel }: Props)
   function aoCriarPin() {
     if (!/^\d{4}$/.test(pinNovo)) {
       setErro("O PIN precisa ter exatamente 4 números.");
+      return;
+    }
+    if (pinNovo !== pinConfirma) {
+      setErro("A confirmação não é igual ao PIN.");
       return;
     }
     definirPin(pinNovo);

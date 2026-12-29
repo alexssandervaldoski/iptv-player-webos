@@ -1,3 +1,4 @@
+import { useBotaoSairTemporario } from "./useBotaoSairTemporario";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router-dom";
 import type { Canal, Entrada, Epg, Tipo } from "./types";
@@ -89,6 +90,8 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
   const sairRef = useRef<HTMLButtonElement>(null);
   const tempoGuiaRef = useRef<number | undefined>(undefined);
   const telaCheiaAoVivo = imersivo && EH_TV && tipo === "aovivo";
+  const telaCheiaFilmeFire = imersivo && import.meta.env.MODE === "firetv" && tipo === "filmes";
+  const mostrarSaida = useBotaoSairTemporario(telaCheiaFilmeFire);
 
   // Relógio para o EPG se atualizar sozinho
   useEffect(() => {
@@ -401,6 +404,10 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
       mostrarGuia();
       return;
     }
+    if (import.meta.env.MODE === "firetv" && tipo === "filmes") {
+      setImersivo(true);
+      return;
+    }
     const alvo = videoRef.current ?? areaRef.current;
     try {
       if (alvo) {
@@ -530,10 +537,7 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
     return () => clearTimeout(t);
   }, [avisoSeek]);
 
-  // Seek ±10s (forma da 2.0.6, a que funcionou na TV): com um filme
-  // aberto (duração finita), ←/→ pulam 10s. Ao vivo não tem duração:
-  // as setas voltam à navegação espacial da lista. Dentro de campo de
-  // texto, as setas seguem sendo do cursor.
+  // Fora da tela cheia, as setas navegam entre os controles do filme.
   useEffect(() => {
     if (!atual || tipo !== "filmes" || modal) return;
     function aoSeta(e: KeyboardEvent) {
@@ -544,6 +548,8 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
       if (alvo && (alvo.tagName === "INPUT" || alvo.tagName === "TEXTAREA")) return;
       const v = videoRef.current;
       if (!v || !isFinite(v.duration) || v.duration <= 0) return;
+      const fullscreen = document.fullscreenElement;
+      if (!imersivo && !fullscreen?.contains(v)) return;
       e.preventDefault();
       e.stopPropagation();
       const ponto = v.currentTime + (dir ? 10 : -10);
@@ -552,7 +558,11 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
     }
     window.addEventListener("keydown", aoSeta, true);
     return () => window.removeEventListener("keydown", aoSeta, true);
-  }, [atual, modal, tipo]);
+  }, [atual, imersivo, modal, tipo]);
+
+  useEffect(() => {
+    if (telaCheiaFilmeFire) sairRef.current?.focus({ preventScroll: true });
+  }, [telaCheiaFilmeFire]);
 
   // Botão Voltar (controle, navegador ou Alt+←) com vídeo aberto: chegava
   // como navegação de histórico, invisível para o tratamento de teclas —
@@ -672,7 +682,7 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
     }
   }
 
-  if (imersivo && !telaCheiaAoVivo && atual && variante) {
+  if (imersivo && !telaCheiaAoVivo && !telaCheiaFilmeFire && atual && variante) {
     return (
       <div className="modo-imersivo">
         <Player ref={videoRef} key={variante.id} url={variante.url} aoVivo={tipo === "aovivo"} />
@@ -746,7 +756,8 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
         {atual && variante ? (
           <>
             <div
-              className={"area-video" + (telaCheiaAoVivo ? " modo-imersivo" : "")}
+              className={"area-video" + (telaCheiaAoVivo || telaCheiaFilmeFire ? " modo-imersivo" : "")}
+              data-nav-modal={telaCheiaFilmeFire ? "" : undefined}
               ref={areaRef}
               tabIndex={telaCheiaAoVivo ? -1 : undefined}
             >
@@ -759,6 +770,12 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
                 legenda={legendaAtiva}
               />
               {avisoSeek && <div className="aviso-seek">{avisoSeek}</div>}
+              {telaCheiaFilmeFire && (
+                <button className="botao imersivo-sair" data-oculto={!mostrarSaida}
+                  ref={sairRef} data-nav onClick={sairTelaCheia}>
+                  Sair da tela cheia
+                </button>
+              )}
               {telaCheiaAoVivo && guiaAberto && prog && (
                 <section className="imersivo-epg" aria-label="Guia do canal">
                   <div className="imersivo-epg-topo">

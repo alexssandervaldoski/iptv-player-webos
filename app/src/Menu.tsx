@@ -72,7 +72,7 @@ export default function Menu({
   // Abre um item da linha de recentes
   function abrirItem(url: string) {
     if (url.startsWith("xtream-series:")) {
-      navigate("/serie/" + Number(url.slice("xtream-series:".length)));
+      navigate("/serie/" + Number(url.slice("xtream-series:".length)), { state: { continuarRecente: true } });
       return;
     }
     pedirAbrir(url);

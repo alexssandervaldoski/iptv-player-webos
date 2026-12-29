@@ -186,6 +186,8 @@ h1, h2, h3 { color: var(--texto-forte); margin: 0; }
 .imersivo-info strong { font-size: 1.2rem; color: var(--texto-forte); }
 .imersivo-info span { font-size: 0.85rem; color: var(--azul); }
 .imersivo-sair { position: absolute; top: 24px; right: 32px; background: rgba(15, 23, 42, 0.85); border-color: var(--amarelo); color: var(--amarelo-claro); }
+.imersivo-sair[data-oculto] { z-index: 1; }
+.imersivo-sair[data-oculto="true"] { opacity: 0; pointer-events: none; }
 .area-video.modo-imersivo { width: auto; outline: none; }
 .imersivo-epg { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 32px 24px; color: var(--texto-forte); background: rgba(15, 23, 42, 0.94); border-top: 1px solid var(--borda); }
 .imersivo-epg-topo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-bottom: 8px; }
@@ -222,7 +224,10 @@ h1, h2, h3 { color: var(--texto-forte); margin: 0; }
 .tela-serie { padding: 16px 24px 32px; }
 .tela-serie-topo { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
 .tela-serie-nome { font-size: 22px; margin: 0; }
-.tela-serie-video { width: 100%; max-height: 60vh; background: #000; border-radius: 10px; margin-bottom: 16px; }
+.tela-serie-video { display: block; width: 100%; max-height: 60vh; background: #000; border-radius: 10px; }
+.tela-serie-mini-player { margin-bottom: 28px; }
+.tela-serie-controles { display: flex; flex-wrap: wrap; gap: 12px; }
+.tela-serie-mini-player .tela-serie-controles { margin-top: 16px; }
 .tela-serie-capa { width: 220px; border-radius: 10px; margin-bottom: 16px; display: block; }
 .tela-serie-info { max-width: 720px; margin-bottom: 16px; }
 .tela-serie-genero { color: #7dd3fc; margin: 0 0 6px; font-weight: 600; }

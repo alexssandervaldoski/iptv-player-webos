@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { enderecoPc } from "./enderecoPc";
-import { useBlocker, useNavigate, useParams } from "react-router-dom";
+import { useBlocker, useLocation, useNavigate, useParams } from "react-router-dom";
 import { carregarInfoSerie } from "./xtream";
 import type { Episodio, InfoSerie } from "./xtream";
 import type { Canal, Playlist } from "./types";
@@ -9,6 +9,7 @@ import { useNavegacao } from "./useNavegacao";
 import { useFocoEspacial, focarPrimeiro } from "./useFocoEspacial";
 import { gravarRecente } from "./recentes";
 import { useFavoritos } from "./favoritos";
+import { useBotaoSairTemporario } from "./useBotaoSairTemporario";
 
 // 75 segundos viram "1:15"; 3700 viram "1:01:40"
 function formatoTempo(segundos: number): string {
@@ -27,6 +28,8 @@ interface Props {
 
 export default function TelaSerie({ ativa, canais }: Props) {
   const navegar = useNavigate();
+  const { state } = useLocation();
+  const continuarRecente = state?.continuarRecente === true;
   const { id } = useParams();
   const serieId = Number(id);
 
@@ -45,11 +48,14 @@ export default function TelaSerie({ ativa, canais }: Props) {
   const [ultimoId, setUltimoId] = useState(0);
   const [posUltimo, setPosUltimo] = useState(0);
   const [episodio, setEpisodio] = useState<Episodio | null>(null);
+  const [pausado, setPausado] = useState(true);
+  const [erroVideo, setErroVideo] = useState("");
+  const [telaCheia, setTelaCheia] = useState(false);
+  const mostrarSaida = useBotaoSairTemporario(telaCheia);
+  const botaoTelaCheiaRef = useRef<HTMLButtonElement>(null);
   const [posicaoInicial, setPosicaoInicial] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
-  // Controle da retomada: acontece uma única vez, no máximo em 3 tentativas
   const retomouRef = useRef(false);
-  const tentativasRetomada = useRef(3);
 
   const chaveUltimo = "cinebeco:serie:" + serieId;
   // Chave da posição salva de um episódio (em segundos)
@@ -68,6 +74,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
   useEffect(() => {
     setInfo(null);
     setEpisodio(null);
+    setTelaCheia(false);
     setPosicaoInicial(0);
     setPosUltimo(0);
     setErro("");
@@ -96,7 +103,15 @@ export default function TelaSerie({ ativa, canais }: Props) {
             const t = i.temporadas.find((x) =>
               x.episodios.some((e) => e.id === salvo)
             );
-            if (t) setTemporadaAtiva(t.numero);
+            if (t) {
+              setTemporadaAtiva(t.numero);
+              const ep = t.episodios.find((e) => e.id === salvo);
+              if (continuarRecente && ep) {
+                retomouRef.current = false;
+                setPosicaoInicial(Number(localStorage.getItem(chavePos(salvo)) ?? 0));
+                setEpisodio(ep);
+              }
+            }
           }
         } catch {
           // sem storage: segue sem continuidade
@@ -112,7 +127,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
     return () => {
       cancelado = true;
     };
-  }, [ativa, serieId, chaveUltimo]);
+  }, [ativa, serieId, chaveUltimo, continuarRecente]);
 
   // Espelho do episódio em reprodução, para os tratadores de voltar e
   // para o cleanup distinguirem sair da tela de trocar de episódio
@@ -148,7 +163,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
 
     const aoTempo = () => {
       const s = v.currentTime;
-      if (s - ultimo >= 5) {
+      if (s > 1 && s - ultimo >= 5) {
         ultimo = s;
         salvarPos(ep.id, s);
       }
@@ -181,6 +196,10 @@ export default function TelaSerie({ ativa, canais }: Props) {
   // sem episódio, volta para a lista de séries.
   // Devolve true sempre: esta tela trata o voltar em todos os casos.
   function voltarUmNivel(): boolean {
+    if (telaCheia) {
+      setTelaCheia(false);
+      return true;
+    }
     const v = videoRef.current;
     if (episodioRef.current && v) {
       if (v.currentTime > 1 && !v.ended) {
@@ -205,19 +224,22 @@ export default function TelaSerie({ ativa, canais }: Props) {
 
   useEffect(() => {
     if (blocker.state !== "blocked") return;
-    blocker.reset(); // fica na série; o vídeo fechamos nós mesmos
+    blocker.reset();
+    if (telaCheia) {
+      setTelaCheia(false);
+      return;
+    }
     const v = videoRef.current;
     if (episodioRef.current && v && v.currentTime > 1 && !v.ended) {
       salvarPos(episodioRef.current.id, v.currentTime);
     }
     setEpisodio(null);
     setPosicaoInicial(0);
-  }, [blocker.state]);
+  }, [blocker.state, telaCheia]);
 
-  // Episódio aberto: ←/→ fazem o seek ±10s no vídeo e ficam com o
-  // controle — o foco espacial não escapa para a barra superior
+  // As setas só buscam no vídeo quando o episódio está em tela cheia.
   useEffect(() => {
-    if (!episodio) return;
+    if (!episodio || !telaCheia) return;
     function aoTecla(e: KeyboardEvent) {
       if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
       e.preventDefault();
@@ -229,7 +251,11 @@ export default function TelaSerie({ ativa, canais }: Props) {
     }
     window.addEventListener("keydown", aoTecla, true);
     return () => window.removeEventListener("keydown", aoTecla, true);
-  }, [episodio]);
+  }, [episodio, telaCheia]);
+
+  useEffect(() => {
+    if (episodio) botaoTelaCheiaRef.current?.focus({ preventScroll: true });
+  }, [episodio, telaCheia]);
 
   // Teclas de voltar do controle (LG/Samsung/GoBack) e Escape/Backspace
   useNavegacao(voltarUmNivel);
@@ -244,8 +270,12 @@ export default function TelaSerie({ ativa, canais }: Props) {
   }, [info, temporadaAtiva]);
 
   function tocar(e: Episodio) {
+    if (episodio?.id === e.id && videoRef.current) {
+      iniciarVideo(videoRef.current);
+      return;
+    }
     retomouRef.current = false;
-    tentativasRetomada.current = 3;
+    setErroVideo("");
     // A série entra nos recentes ("Continuar assistindo" da Home)
     gravarRecente({
       url: "xtream-series:" + serieId,
@@ -279,22 +309,40 @@ export default function TelaSerie({ ativa, canais }: Props) {
     setEpisodio(e);
   }
 
-  // Pula para o ponto salvo. Repete em alguns eventos porque cada
-  // navegador prepara o vídeo numa hora diferente; após 3 tentativas
-  // desiste (alguns servidores de IPTV não aceitam o salto).
+  // Espera que o servidor permita buscar o ponto salvo e aplica o salto uma vez.
   function tentarRetomar(v: HTMLVideoElement) {
-    if (posicaoInicial <= 5 || retomouRef.current) return;
-    if (v.currentTime > 2) {
-      retomouRef.current = true; // já longe do começo: retomou
+    if (retomouRef.current || !Number.isFinite(posicaoInicial) || posicaoInicial <= 5) return;
+    if (v.currentTime > 5 || (Number.isFinite(v.duration) && posicaoInicial >= v.duration - 15)) {
+      retomouRef.current = true;
       return;
     }
-    if (!v.duration || posicaoInicial >= v.duration - 15) return;
-    if (tentativasRetomada.current === 0) {
-      retomouRef.current = true; // desiste sem brigar com o servidor
-      return;
+    for (let i = 0; i < v.seekable.length; i++) {
+      if (posicaoInicial >= v.seekable.start(i) && posicaoInicial < v.seekable.end(i)) {
+        retomouRef.current = true;
+        v.currentTime = posicaoInicial;
+        return;
+      }
     }
-    tentativasRetomada.current -= 1;
-    v.currentTime = posicaoInicial;
+  }
+
+  function iniciarVideo(video: HTMLVideoElement) {
+    setErroVideo("");
+    if (video.error) video.load();
+    video.play().catch((falha: DOMException) => {
+      if (videoRef.current !== video || falha.name === "AbortError") return;
+      setErroVideo("Não foi possível iniciar o episódio. Tente Reproduzir.");
+    });
+  }
+
+  useEffect(() => {
+    if (episodio && videoRef.current) iniciarVideo(videoRef.current);
+  }, [episodio]);
+
+  function alternarReproducao() {
+    const video = videoRef.current;
+    if (!video) return;
+    if (video.paused) iniciarVideo(video);
+    else video.pause();
   }
 
   const nome = info?.nome || doCatalogo?.nome || "Série";
@@ -331,17 +379,34 @@ export default function TelaSerie({ ativa, canais }: Props) {
       {info && (
         <>
           {episodio ? (
-            <video
-              ref={videoRef}
-              className="tela-serie-video"
-              src={enderecoPc(episodio.url)}
-              controls
-              autoPlay
-              playsInline
-              onLoadedMetadata={(e) => tentarRetomar(e.currentTarget)}
-              onPlaying={(e) => tentarRetomar(e.currentTarget)}
-              onTimeUpdate={(e) => tentarRetomar(e.currentTarget)}
-            />
+            <div className={telaCheia ? "modo-imersivo" : "tela-serie-mini-player"} data-nav-modal={telaCheia ? "" : undefined}>
+              <video
+                key={episodio.id}
+                ref={videoRef}
+                className={telaCheia ? "video" : "tela-serie-video"}
+                src={enderecoPc(episodio.url)}
+                controls
+                playsInline
+                onLoadedMetadata={(e) => tentarRetomar(e.currentTarget)}
+                onCanPlay={(e) => tentarRetomar(e.currentTarget)}
+                onProgress={(e) => tentarRetomar(e.currentTarget)}
+                onPlaying={() => { setPausado(false); setErroVideo(""); }}
+                onPause={() => setPausado(true)}
+                onEnded={() => setPausado(true)}
+                onError={() => { setPausado(true); setErroVideo("Não foi possível carregar o vídeo do episódio."); }}
+              />
+              <div className="tela-serie-controles">
+                {!telaCheia && <button className="botao" data-nav onClick={alternarReproducao}>
+                  {pausado ? "Reproduzir" : "Pausar"}
+                </button>}
+                <button className={"botao" + (telaCheia ? " imersivo-sair" : "")}
+                  data-oculto={telaCheia && !mostrarSaida}
+                  ref={botaoTelaCheiaRef} data-nav onClick={() => setTelaCheia(!telaCheia)}>
+                  {telaCheia ? "Sair da tela cheia" : "Assistir em tela cheia"}
+                </button>
+              </div>
+              {!telaCheia && erroVideo && <p className="erro" role="alert">{erroVideo}</p>}
+            </div>
           ) : (
             capa && <img className="tela-serie-capa" src={capa} alt="" />
           )}
