@@ -13,7 +13,7 @@ export default function BlocoEpg({ prog, agora, mostrarAviso }: Props) {
       <div className="epg-bloco">
         {prog.atual && (
           <>
-            <strong>Agora: {prog.atual.titulo}</strong>
+            <strong><span className="epg-agora">Agora</span>{prog.atual.titulo}</strong>
             <small>
               {hora(prog.atual.inicio)} – {hora(prog.atual.fim)}
             </small>
@@ -40,7 +40,7 @@ export default function BlocoEpg({ prog, agora, mostrarAviso }: Props) {
         )}
         {prog.proximo && (
           <p>
-            A seguir: {prog.proximo.titulo} ({hora(prog.proximo.inicio)})
+            <b>A seguir · {hora(prog.proximo.inicio)}</b> {prog.proximo.titulo}
           </p>
         )}
       </div>

@@ -1,3 +1,4 @@
+import Icone from "./Icone";
 import { useState } from "react";
 import type { Entrada, Programa } from "./types";
 import Logo from "./Logo";
@@ -19,8 +20,8 @@ export interface ItemCanal {
 // Pôsteres: 3 colunas de capas grandes (proporção ~2:3 em 1080p).
 // Ainda grande ou pequeno demais? Ajuste aqui.
 const ALTURAS: Record<Modo, number> = {
-  lista: 88,
-  poster: 330,
+  lista: 98,
+  poster: 346,
 };
 
 const COLUNAS: Record<Modo, number> = {
@@ -43,6 +44,8 @@ interface Props {
   aoTrocarModo(): void;
   aoEscolher(entrada: Entrada, cliques: number): void;
   tv?: boolean;
+  favoritoSoPonteiro?: boolean;
+  catalogoAmplo: boolean;
   aoFavoritar?(entrada: Entrada): void;
   aoCadeado?(entrada: Entrada): void;
   estaLiberado?(entrada: Entrada): boolean;
@@ -65,6 +68,8 @@ export default function ColunaCanais({
   aoTrocarModo,
   aoEscolher,
   tv,
+  favoritoSoPonteiro,
+  catalogoAmplo,
   aoFavoritar,
   aoCadeado,
   estaLiberado,
@@ -84,10 +89,12 @@ export default function ColunaCanais({
   function botaoFavorito(e: Entrada) {
     if (!aoFavoritar) return null;
     return (
-      <button className="botao acao-canal" data-nav data-acao-canal="favorito"
+      <button className="botao acao-canal" data-nav={favoritoSoPonteiro ? undefined : ""} data-acao-canal="favorito"
+        tabIndex={favoritoSoPonteiro ? -1 : undefined}
+        onMouseDown={(evento) => { if (favoritoSoPonteiro) evento.preventDefault(); }}
         aria-label={"Favorito: " + e.nome} aria-pressed={Boolean(e.favorito)}
         onClick={() => aoFavoritar(e)}>
-        {e.favorito ? "♥" : "♡"}
+        <Icone nome="favoritos" />
       </button>
     );
   }
@@ -99,17 +106,17 @@ export default function ColunaCanais({
         type="text"
         className="busca-input"
         data-nav
-        placeholder="🔍 Pesquisar"
+        placeholder="Pesquisar nesta lista"
         value={busca}
         onChange={(ev) => aoDigitarBusca(ev.target.value)}
       />
 
       <div className="opcoes">
-        <button className="botao" data-nav onClick={aoAlternarAgrupar}>
-          Agrupar versões: {agrupar ? "sim" : "não"}
+        <button className="botao" data-nav aria-pressed={agrupar} onClick={aoAlternarAgrupar}>
+          Agrupar versões
         </button>
-        <button className="botao" data-nav onClick={aoAlternarOrdenar}>
-          Ordenar A–Z: {ordenar ? "sim" : "não"}
+        <button className="botao" data-nav aria-pressed={ordenar} onClick={aoAlternarOrdenar}>
+          Ordem A–Z
         </button>
         <button className="botao" data-nav onClick={aoTrocarModo}>
           {ROTULO_MODO[modo]}
@@ -124,7 +131,7 @@ export default function ColunaCanais({
         <ListaVirtual
           itens={itens}
           alturaItem={ALTURAS[modo]}
-          colunas={COLUNAS[modo]}
+          colunas={catalogoAmplo && modo === "poster" ? 5 : COLUNAS[modo]}
           resetKey={chaveLista}
           idDe={(it) => "canal-" + it.entrada.id}
           className={"modo-" + modo}
@@ -168,7 +175,7 @@ export default function ColunaCanais({
                 onKeyDown={(evento) => { if (evento.repeat && (evento.key === "Enter" || evento.keyCode === 13)) evento.preventDefault(); }}
                 title={e.nome}
               >
-                <Logo src={e.logo} nome={e.nome} tamanho={tv ? 36 : undefined} />
+                <Logo src={e.logo} nome={e.nome} tamanho={tv ? 48 : undefined} />
 
                 <span className="nome-item">
                   <span>
@@ -195,7 +202,7 @@ export default function ColunaCanais({
                 <button className="botao acao-canal" data-nav data-acao-canal="parental"
                   aria-label={(estaLiberado?.(e) ? "Bloquear novamente " : "Bloquear canal ") + e.nome}
                   onClick={() => aoCadeado(e)}>
-                  {estaLiberado?.(e) ? "🔓" : "🔒"}
+                  <Icone nome={estaLiberado?.(e) ? "liberado" : "parental"} />
                 </button>
               )}
               </div>

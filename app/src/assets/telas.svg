@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 250">
+  <defs>
+    <linearGradient id="luz" x2=".8" y2=".9"><stop stop-color="#387dfb"/><stop offset=".55" stop-color="#52fffa"/><stop offset="1" stop-color="#298fff"/></linearGradient>
+    <linearGradient id="vidro" x2=".3" y2=".9"><stop stop-color="#36c9ff" stop-opacity=".8"/><stop offset=".42" stop-color="#0c598a"/><stop offset="1" stop-color="#132457"/></linearGradient>
+    <rect id="quadro" width="260" height="180" rx="18" fill="url(#vidro)" stroke="url(#luz)" stroke-width="4"/>
+  </defs>
+  <g transform="translate(428 111) rotate(-15) skewX(-7)">
+    <use href="#quadro" x="123" y="-68" opacity=".55"/>
+    <use href="#quadro" x="82" y="-45" opacity=".7"/>
+    <use href="#quadro" x="41" y="-22" opacity=".85"/>
+    <use href="#quadro"/>
+    <path d="M106 53 173 91 106 128Z" fill="url(#luz)"/>
+  </g>
+</svg>

@@ -110,7 +110,9 @@ export default function TelaFavoritos({ canais }: Props) {
                   id={"fav-" + c.url}
                   className={"item" + (atual?.url === c.url ? " ativo" : "")}
                   data-nav
-                  onClick={() => setAtual(c)}
+                  onClick={() => c.url.startsWith("xtream-series:")
+                    ? navigate("/serie/" + Number(c.url.slice("xtream-series:".length)))
+                    : setAtual(c)}
                 >
                   <Logo src={c.logo} nome={c.nome} />
                   <span className="nome-item">

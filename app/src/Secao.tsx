@@ -1,3 +1,4 @@
+import Icone from "./Icone";
 import { useMemo } from "react";
 import { Navigate, NavLink, useNavigate, useParams } from "react-router-dom";
 import type { Canal, Epg } from "./types";
@@ -55,7 +56,7 @@ export default function Secao({ canais, canaisTodos, epg, indice, aoParentalMudo
               data-nav
               className={({ isActive }) => "aba" + (isActive ? " ativa" : "")}
             >
-              {s.icone} {s.rotulo}
+              <Icone nome={s.id} /> {s.rotulo}
             </NavLink>
           ))}
 
@@ -64,7 +65,7 @@ export default function Secao({ canais, canaisTodos, epg, indice, aoParentalMudo
             data-nav
             className={({ isActive }) => "aba" + (isActive ? " ativa" : "")}
           >
-            ★ Favoritos{favoritosAqui > 0 ? ` (${favoritosAqui})` : ""}
+            <Icone nome="favoritos" /> Favoritos{favoritosAqui > 0 ? ` (${favoritosAqui})` : ""}
           </NavLink>
 
           <NavLink
@@ -72,7 +73,7 @@ export default function Secao({ canais, canaisTodos, epg, indice, aoParentalMudo
             data-nav
             className={({ isActive }) => "aba" + (isActive ? " ativa" : "")}
           >
-            🔍 Buscar
+            <Icone nome="buscar" /> Buscar
           </NavLink>
         </div>
 

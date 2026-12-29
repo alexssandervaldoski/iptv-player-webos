@@ -1,3 +1,4 @@
+import Icone from "./Icone";
 import { pesoFixo } from "./painelUtil";
 
 interface Props {
@@ -33,12 +34,12 @@ export default function ColunaGrupos({
             onFocus={aoVerFavoritos}
             onClick={aoVerFavoritos}
           >
-            <span>★ Favoritos</span>
+            <span><Icone nome="favoritos" /> Favoritos</span>
             <span>{totalFavoritos}</span>
           </button>
         </li>
         {aoAbrirParental && (
-          <li><button id="atalho-parental" className="item" data-nav onClick={aoAbrirParental}>🔒 Parental</button></li>
+          <li><button id="atalho-parental" className="item" data-nav onClick={aoAbrirParental}><span><Icone nome="parental" /> Parental</span></button></li>
         )}
         <li>
           <button

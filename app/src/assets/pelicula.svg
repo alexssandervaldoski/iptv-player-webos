@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 250">
+  <defs>
+    <linearGradient id="cor" x2="1" y2=".35">
+      <stop stop-color="#151b49" stop-opacity="0"/><stop offset=".44" stop-color="#9968ff"/><stop offset=".68" stop-color="#edacff"/><stop offset="1" stop-color="#ab45fa"/>
+    </linearGradient>
+    <path id="fita" d="M245 280C500 190 431 6 664 106S885 10 900-100"/>
+  </defs>
+  <g fill="none" stroke="url(#cor)">
+    <use href="#fita" stroke-width="175" opacity=".12"/>
+    <use href="#fita" stroke-width="119"/>
+    <use href="#fita" stroke="#281556" stroke-width="114"/>
+    <use href="#fita" stroke-width="104" stroke-dasharray="10 7"/>
+    <use href="#fita" stroke="#281556" stroke-width="88"/>
+    <use href="#fita" stroke-width="78" stroke-dasharray="88 7" opacity=".53"/>
+    <use href="#fita" stroke-width="71" stroke-dasharray="81 14" stroke-dashoffset="-3" stroke="#301766" opacity=".7"/>
+  </g>
+</svg>

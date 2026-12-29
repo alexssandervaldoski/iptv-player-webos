@@ -30,13 +30,21 @@ export function useBotaoSairTemporario(ativo: boolean) {
       mostrar();
     }
 
+    function aoCursor(evento: Event) {
+      if ((evento as CustomEvent<{ visibility: boolean }>).detail?.visibility) mostrar();
+    }
+
     mostrar();
     window.addEventListener("keydown", aoTeclar, true);
     window.addEventListener("pointermove", mostrar);
+    window.addEventListener("mousemove", mostrar);
+    document.addEventListener("cursorStateChange", aoCursor);
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener("keydown", aoTeclar, true);
       window.removeEventListener("pointermove", mostrar);
+      window.removeEventListener("mousemove", mostrar);
+      document.removeEventListener("cursorStateChange", aoCursor);
     };
   }, [ativo]);
 

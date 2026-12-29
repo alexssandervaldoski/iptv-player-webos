@@ -2,29 +2,28 @@
    VARIÁVEIS (única fonte de cores do app)
    ============================================ */
 :root {
-  /* Fundos */
-  --fundo: #0a111f;
-  --fundo-campo: rgba(0, 0, 0, 0.3);
-  --fundo-card: rgba(255, 255, 255, 0.06);
-
-  /* Cartões e bordas */
-  --cartao: rgba(255, 255, 255, 0.06);
-  --realce: rgba(255, 255, 255, 0.12);
-  --borda: rgba(31, 29, 177, 0.28);
-
-  /* Destaque Azul do logo */
-  --amarelo: #6f7dbb;
-  --amarelo-claro: #2a3c8b;
-
-  /* Azul da TV */
-  --azul: #4da3ff;
-  --azul-claro: #8ec5ff;
-
-  /* Texto */
-  --texto: #e2e8f0;
-  --texto-forte: #ffffff;
-  --texto-fraco: rgba(226, 232, 240, 0.7);
+  font-size: 22px;
+  --fundo: #080e1c;
+  --fundo-campo: #0a1325;
+  --fundo-card: #142039;
+  --fundo-card-ativo: #133951;
+  --cartao: #121e34;
+  --realce: #223557;
+  --borda: #2a3d59;
+  --amarelo: #56e6fa;
+  --amarelo-claro: #9bf3ff;
+  --azul: #63defa;
+  --azul-claro: #a3e9ff;
+  --texto: #eff5ff;
+  --texto-forte: #fff;
+  --texto-fraco: #b3c4dc;
+  --branco: #fff;
 }
+
+@media (max-width: 1650px), (max-height: 920px) { :root { font-size: 19px; } }
+@media (max-width: 1400px), (max-height: 780px) { :root { font-size: 17px; } }
+@media (max-width: 1150px) { :root { font-size: 15px; } }
+@media (min-width: 2200px) { :root { font-size: 26px; } }
 
 * {
   box-sizing: border-box;

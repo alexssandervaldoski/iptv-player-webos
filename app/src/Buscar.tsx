@@ -1,3 +1,4 @@
+import Icone from "./Icone";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import type { Canal, Entrada, Tipo } from "./types";
@@ -19,7 +20,6 @@ interface Props {
 interface Bloco {
   tipo: Tipo;
   rotulo: string;
-  icone: string;
   itens: Entrada[];
   total: number;
 }
@@ -67,7 +67,6 @@ export default function Buscar({ canais, carregando, aoVisivel }: Props) {
       saida.push({
         tipo: s.id,
         rotulo: s.rotulo,
-        icone: s.icone,
         itens: agruparVariantes(doTipo, true).slice(0, MAX_POR_BLOCO),
         total: doTipo.length,
       });
@@ -102,7 +101,7 @@ export default function Buscar({ canais, carregando, aoVisivel }: Props) {
           type="text"
           className="busca-input"
           data-nav
-          placeholder="🔍 Canais, filmes e séries"
+          placeholder="Canais, filmes e séries"
           value={termo}
           onChange={(ev) => setTermo(ev.target.value)}
         />
@@ -117,7 +116,7 @@ export default function Buscar({ canais, carregando, aoVisivel }: Props) {
           {blocos.map((b) => (
             <section key={b.tipo} className="buscar-bloco">
               <h3 className="buscar-bloco-titulo">
-                {b.icone} {b.rotulo}
+                <Icone nome={b.tipo} /> {b.rotulo}
                 <span className="buscar-contagem">
                   {b.total > b.itens.length
                     ? " — mostrando " + b.itens.length + " de " + b.total

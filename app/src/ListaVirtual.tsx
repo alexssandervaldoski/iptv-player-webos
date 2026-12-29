@@ -166,12 +166,15 @@ export default function ListaVirtual<T>({
       const id = (e as CustomEvent<string>).detail;
       const i = itensRef.current.findIndex((it) => idDe(it) === id);
       if (i < 0) return;
-      const c = containerRef.current;
-      if (c) {
+      // Abrir ou fechar a prévia pode mudar a quantidade de pôsteres por linha.
+      requestAnimationFrame(() => {
+        const c = containerRef.current;
+        if (!c) return;
         const linha = Math.floor(i / colunasRef.current);
         c.scrollTop = Math.max(0, linha * alturaRef.current - c.clientHeight / 2);
-      }
-      focar(i);
+        setInicio(Math.floor(c.scrollTop / alturaRef.current));
+        focar(i);
+      });
     }
     window.addEventListener(EVENTO_IR_PARA, ir);
     return () => window.removeEventListener(EVENTO_IR_PARA, ir);

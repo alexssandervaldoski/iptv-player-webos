@@ -1,3 +1,6 @@
+import Icone from "./Icone";
+import { EH_WEBOS } from "./ambiente";
+import BarraReproducao from "./BarraReproducao";
 import { useBotaoSairTemporario } from "./useBotaoSairTemporario";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useBlocker, useNavigate } from "react-router-dom";
@@ -33,7 +36,8 @@ interface Props {
   playlistId: string | null;
 }
 
-const EH_TV = import.meta.env.MODE === "firetv" || /Web0S|webOS|SmartTV|LG Media Center/i.test(navigator.userAgent);
+const EH_TV = import.meta.env.MODE === "firetv" || EH_WEBOS;
+const INTERVALO_DUPLO_CLIQUE_MS = 550;
 const TEMPO_GUIA_MS = 5000;
 
 const TECLAS_CONTROLE: Record<number, string> = {
@@ -90,8 +94,11 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
   const sairRef = useRef<HTMLButtonElement>(null);
   const tempoGuiaRef = useRef<number | undefined>(undefined);
   const telaCheiaAoVivo = imersivo && EH_TV && tipo === "aovivo";
-  const telaCheiaFilmeFire = imersivo && import.meta.env.MODE === "firetv" && tipo === "filmes";
-  const mostrarSaida = useBotaoSairTemporario(telaCheiaFilmeFire);
+  const telaCheiaFilmeTv = imersivo && EH_TV && tipo === "filmes";
+  // O título precisa ficar no mesmo lugar entre os dois cliques do Magic Remote.
+  const catalogoAmplo = tipo !== "aovivo" && !atual && !(EH_WEBOS && tipo === "filmes");
+  const mostrarSaida = useBotaoSairTemporario(telaCheiaFilmeTv);
+  const ultimoCliqueFilme = useRef<{ id: number; instante: number } | null>(null);
 
   // Relógio para o EPG se atualizar sozinho
   useEffect(() => {
@@ -404,7 +411,8 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
       mostrarGuia();
       return;
     }
-    if (import.meta.env.MODE === "firetv" && tipo === "filmes") {
+    // Na TV, mantém o vídeo no app para receber as teclas do controle.
+    if (EH_TV && tipo === "filmes") {
       setImersivo(true);
       return;
     }
@@ -541,11 +549,13 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
   useEffect(() => {
     if (!atual || tipo !== "filmes" || modal) return;
     function aoSeta(e: KeyboardEvent) {
-      const esq = e.key === "ArrowLeft";
-      const dir = e.key === "ArrowRight";
+      if (e.altKey || e.ctrlKey || e.metaKey) return;
+      const tecla = TECLAS_CONTROLE[e.keyCode] ?? e.key;
+      const esq = tecla === "ArrowLeft";
+      const dir = tecla === "ArrowRight";
       if (!esq && !dir) return;
       const alvo = e.target as HTMLElement | null;
-      if (alvo && (alvo.tagName === "INPUT" || alvo.tagName === "TEXTAREA")) return;
+      if (alvo?.matches("input:not([data-barra-reproducao]), textarea")) return;
       const v = videoRef.current;
       if (!v || !isFinite(v.duration) || v.duration <= 0) return;
       const fullscreen = document.fullscreenElement;
@@ -561,8 +571,8 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
   }, [atual, imersivo, modal, tipo]);
 
   useEffect(() => {
-    if (telaCheiaFilmeFire) sairRef.current?.focus({ preventScroll: true });
-  }, [telaCheiaFilmeFire]);
+    if (telaCheiaFilmeTv) sairRef.current?.focus({ preventScroll: true });
+  }, [telaCheiaFilmeTv]);
 
   // Botão Voltar (controle, navegador ou Alt+←) com vídeo aberto: chegava
   // como navegação de histórico, invisível para o tratamento de teclas —
@@ -682,7 +692,7 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
     }
   }
 
-  if (imersivo && !telaCheiaAoVivo && !telaCheiaFilmeFire && atual && variante) {
+  if (imersivo && !telaCheiaAoVivo && !telaCheiaFilmeTv && atual && variante) {
     return (
       <div className="modo-imersivo">
         <Player ref={videoRef} key={variante.id} url={variante.url} aoVivo={tipo === "aovivo"} />
@@ -699,7 +709,7 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
   }
 
   return (
-    <main className={"painel-tres" + (teatro ? " teatro" : "") + (EH_TV ? " painel-tv" : "")}>
+    <main className={"painel-tres" + (catalogoAmplo ? " sem-previa" : "") + (teatro ? " teatro" : "") + (EH_TV ? " painel-tv" : "")}>
       <ColunaGrupos
         grupos={grupos}
         totalTodos={entradas.length}
@@ -736,10 +746,28 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
         aoTrocarModo={proximoModo}
         aoAbrirSerie={(idSerie) => navigate("/serie/" + idSerie)}
         aoEscolher={(entrada, cliques) => {
+          if (tipo === "filmes" && EH_WEBOS) {
+            const anterior = ultimoCliqueFilme.current;
+            const instante = performance.now();
+            if (atual?.id === entrada.id && (cliques === 2 ||
+              (anterior?.id === entrada.id && instante - anterior.instante <= INTERVALO_DUPLO_CLIQUE_MS))) {
+              ultimoCliqueFilme.current = null;
+              void abrirTelaCheia();
+              return;
+            }
+            ultimoCliqueFilme.current = { id: entrada.id, instante };
+          }
           if (aoVivo && atual?.id === entrada.id && (EH_TV || cliques === 2)) void abrirTelaCheia();
-          else escolher(entrada);
+          else {
+            escolher(entrada);
+            if (catalogoAmplo && modo === "poster") {
+              window.dispatchEvent(new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + entrada.id }));
+            }
+          }
         }}
         tv={EH_TV}
+        favoritoSoPonteiro={EH_WEBOS && !aoVivo}
+        catalogoAmplo={catalogoAmplo}
         aoFavoritar={favoritarCanal}
         aoCadeado={aoVivo ? (entrada) => {
           const id = chaveCanal(playlistId, entrada);
@@ -756,8 +784,8 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
         {atual && variante ? (
           <>
             <div
-              className={"area-video" + (telaCheiaAoVivo || telaCheiaFilmeFire ? " modo-imersivo" : "")}
-              data-nav-modal={telaCheiaFilmeFire ? "" : undefined}
+              className={"area-video" + (telaCheiaAoVivo || telaCheiaFilmeTv ? " modo-imersivo" : "")}
+              data-nav-modal={telaCheiaFilmeTv ? "" : undefined}
               ref={areaRef}
               tabIndex={telaCheiaAoVivo ? -1 : undefined}
             >
@@ -769,8 +797,15 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
                 aoLegendas={setFaixasLegenda}
                 legenda={legendaAtiva}
               />
-              {avisoSeek && <div className="aviso-seek">{avisoSeek}</div>}
-              {telaCheiaFilmeFire && (
+              {avisoSeek && <div className={"aviso-seek" + (EH_WEBOS && telaCheiaFilmeTv ? " acima-da-barra" : "")}>{avisoSeek}</div>}
+              {EH_WEBOS && telaCheiaFilmeTv && (
+                <BarraReproducao
+                  video={videoRef.current}
+                  visivel={mostrarSaida}
+                  devolverFoco={() => sairRef.current?.focus({ preventScroll: true })}
+                />
+              )}
+              {telaCheiaFilmeTv && (
                 <button className="botao imersivo-sair" data-oculto={!mostrarSaida}
                   ref={sairRef} data-nav onClick={sairTelaCheia}>
                   Sair da tela cheia
@@ -815,7 +850,7 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
                 onClick={abrirTelaCheia}
                 title="Assistir em tela cheia"
               >
-                ⛶
+                <Icone nome="expandir" />
               </button>
               {!EH_TV && (
                 <button
@@ -841,7 +876,9 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
               )}
               <button
                 className={"botao botao-favorito" + (favoritoAtual ? " ativo" : "")}
-                data-nav
+                data-nav={EH_WEBOS && !aoVivo ? undefined : ""}
+                tabIndex={EH_WEBOS && !aoVivo ? -1 : undefined}
+                onMouseDown={(evento) => { if (EH_WEBOS && !aoVivo) evento.preventDefault(); }}
                 onClick={() =>
                   alternar({
                     url: variante.url,
@@ -868,17 +905,19 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
                 ))}
               </div>
             )}
-            <BlocoEpg
-              prog={prog ?? { atual: null, proximo: null }}
-              agora={agora}
-              mostrarAviso={Boolean(epg)}
-            />
+            {aoVivo && (
+              <BlocoEpg
+                prog={prog ?? { atual: null, proximo: null }}
+                agora={agora}
+                mostrarAviso={Boolean(epg)}
+              />
+            )}
           </>
         ) : (
           <div className="player-vazio">
             <span className="player-vazio-icone">▶</span>
             <strong>Pronto para assistir</strong>
-            <p>Selecione um canal na lista ao lado.</p>
+            <p>Escolha um canal para ver a programação.</p>
           </div>
         )}
       </section>

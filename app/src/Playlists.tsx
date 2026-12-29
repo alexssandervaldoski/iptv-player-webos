@@ -267,7 +267,7 @@ export default function Playlists({
           ← Menu
         </button>
         <h2>Playlists</h2>
-        <span className="contagem">{playlists.length} salvas</span>
+        <span className="contagem">{playlists.length} {playlists.length === 1 ? "salva" : "salvas"}</span>
       </div>
       <main className="lista-playlists">
         {playlists.map((p) => (

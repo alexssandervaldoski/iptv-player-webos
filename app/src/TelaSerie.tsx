@@ -10,6 +10,7 @@ import { useFocoEspacial, focarPrimeiro } from "./useFocoEspacial";
 import { gravarRecente } from "./recentes";
 import { useFavoritos } from "./favoritos";
 import { useBotaoSairTemporario } from "./useBotaoSairTemporario";
+import { EH_WEBOS } from "./ambiente";
 
 // 75 segundos viram "1:15"; 3700 viram "1:01:40"
 function formatoTempo(segundos: number): string {
@@ -39,7 +40,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
     [canais, serieId]
   );
 
-    const { favoritos, alternar } = useFavoritos();
+  const { favoritos, alternar } = useFavoritos();
   useFocoEspacial();
   const [info, setInfo] = useState<InfoSerie | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -144,11 +145,11 @@ export default function TelaSerie({ ativa, canais }: Props) {
         (ultimoId > 0 ? document.getElementById("ep-" + ultimoId) : null) ??
         document.querySelector<HTMLElement>(".tela-serie-temporadas [data-nav]") ??
         document.querySelector<HTMLElement>(".tela-serie-episodios [data-nav]");
-      if (alvo) alvo.focus({ preventScroll: true });
+      if (alvo) alvo.focus();
       else focarPrimeiro();
     }, 50);
     return () => clearTimeout(t);
-  }, [info, episodio]);
+  }, [info, episodio, ultimoId]);
 
   // Guarda a posição do episódio: a cada 5 segundos, ao pausar e ao sair.
   // (NO NÍVEL DO COMPONENTE — dentro de outra função não roda nunca.)
@@ -158,35 +159,28 @@ export default function TelaSerie({ ativa, canais }: Props) {
     const v = videoRef.current;
     if (!v) return;
 
-    let terminou = false;
     let ultimo = -10;
 
     const aoTempo = () => {
       const s = v.currentTime;
-      if (s > 1 && s - ultimo >= 5) {
+      if (!v.ended && s > 1 && s - ultimo >= 5) {
         ultimo = s;
         salvarPos(ep.id, s);
       }
     };
     const aoPausar = () => {
-      if (v.currentTime > 1) salvarPos(ep.id, v.currentTime);
-    };
-    const aoEncerrar = () => {
-      terminou = true;
-      salvarPos(ep.id, 0); // assistiu até o fim: da próxima vez recomeça
+      if (!v.ended && v.currentTime > 1) salvarPos(ep.id, v.currentTime);
     };
 
     v.addEventListener("timeupdate", aoTempo);
     v.addEventListener("pause", aoPausar);
-    v.addEventListener("ended", aoEncerrar);
 
     return () => {
       v.removeEventListener("timeupdate", aoTempo);
       v.removeEventListener("pause", aoPausar);
-      v.removeEventListener("ended", aoEncerrar);
       // Ao SAIR da tela guarda o ponto; ao TROCAR de episódio não,
       // porque a troca já guardou o ponto exato dentro de tocar()
-      if (!terminou && episodioRef.current === ep && v.currentTime > 1) {
+      if (!v.ended && episodioRef.current === ep && v.currentTime > 1) {
         salvarPos(ep.id, v.currentTime);
       }
     };
@@ -204,6 +198,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
     if (episodioRef.current && v) {
       if (v.currentTime > 1 && !v.ended) {
         salvarPos(episodioRef.current.id, v.currentTime);
+        setPosUltimo(Math.floor(v.currentTime));
       }
       setEpisodio(null);
       setPosicaoInicial(0);
@@ -254,7 +249,11 @@ export default function TelaSerie({ ativa, canais }: Props) {
   }, [episodio, telaCheia]);
 
   useEffect(() => {
-    if (episodio) botaoTelaCheiaRef.current?.focus({ preventScroll: true });
+    if (!episodio) return;
+    botaoTelaCheiaRef.current?.focus();
+    if (!telaCheia) {
+      document.getElementById("ep-" + episodio.id)?.scrollIntoView({ block: "nearest" });
+    }
   }, [episodio, telaCheia]);
 
   // Teclas de voltar do controle (LG/Samsung/GoBack) e Escape/Backspace
@@ -268,6 +267,30 @@ export default function TelaSerie({ ativa, canais }: Props) {
       null
     );
   }, [info, temporadaAtiva]);
+
+  function concluirEpisodio(video: HTMLVideoElement) {
+    if (!info || !episodio || video !== videoRef.current) return;
+    salvarPos(episodio.id, 0);
+    setPausado(true);
+    setPosUltimo(0);
+
+    // A aba selecionada pode ser diferente da temporada em reprodução.
+    const indice = info.temporadas.findIndex((t) => t.episodios.some((ep) => ep.id === episodio.id));
+    if (indice < 0) return;
+    const atual = info.temporadas[indice];
+    const posicao = atual.episodios.findIndex((ep) => ep.id === episodio.id);
+    const seguinte = atual.episodios[posicao + 1];
+    const destino = seguinte ? atual : info.temporadas[indice + 1];
+    const proximo = seguinte ?? destino?.episodios[0];
+    if (!proximo) {
+      setTelaCheia(false);
+      setTemporadaAtiva(atual.numero);
+      return;
+    }
+
+    setTemporadaAtiva(destino.numero);
+    tocar(proximo);
+  }
 
   function tocar(e: Episodio) {
     if (episodio?.id === e.id && videoRef.current) {
@@ -305,6 +328,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
     } catch {
       pos = 0;
     }
+    setPosUltimo(pos);
     setPosicaoInicial(pos);
     setEpisodio(e);
   }
@@ -327,9 +351,12 @@ export default function TelaSerie({ ativa, canais }: Props) {
 
   function iniciarVideo(video: HTMLVideoElement) {
     setErroVideo("");
+    if (video.ended) video.currentTime = 0;
     if (video.error) video.load();
     video.play().catch((falha: DOMException) => {
       if (videoRef.current !== video || falha.name === "AbortError") return;
+      setTelaCheia(false);
+      setPausado(true);
       setErroVideo("Não foi possível iniciar o episódio. Tente Reproduzir.");
     });
   }
@@ -351,7 +378,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
   const favorita = favoritos.some((f) => f.url === urlSerie);
 
   return (
-    <div className="tela-serie">
+    <div className={"tela-serie" + (episodio ? " com-video" : "")}>
       <header className="tela-serie-topo">
         <button className="botao" data-nav onClick={voltarUmNivel}>
           ‹ Voltar
@@ -359,7 +386,9 @@ export default function TelaSerie({ ativa, canais }: Props) {
         <h2 className="tela-serie-nome">{nome}</h2>
         <button
           className={"botao botao-favorito" + (favorita ? " ativo" : "")}
-          data-nav
+          data-nav={EH_WEBOS ? undefined : ""}
+          tabIndex={EH_WEBOS ? -1 : undefined}
+          onMouseDown={(evento) => { if (EH_WEBOS) evento.preventDefault(); }}
           onClick={() =>
             alternar({
               url: urlSerie,
@@ -392,9 +421,10 @@ export default function TelaSerie({ ativa, canais }: Props) {
                 onProgress={(e) => tentarRetomar(e.currentTarget)}
                 onPlaying={() => { setPausado(false); setErroVideo(""); }}
                 onPause={() => setPausado(true)}
-                onEnded={() => setPausado(true)}
-                onError={() => { setPausado(true); setErroVideo("Não foi possível carregar o vídeo do episódio."); }}
+                onEnded={(evento) => concluirEpisodio(evento.currentTarget)}
+                onError={() => { setTelaCheia(false); setPausado(true); setErroVideo("Não foi possível carregar o vídeo do episódio."); }}
               />
+              {!telaCheia && <h3 className="episodio-atual">{episodio.titulo}</h3>}
               <div className="tela-serie-controles">
                 {!telaCheia && <button className="botao" data-nav onClick={alternarReproducao}>
                   {pausado ? "Reproduzir" : "Pausar"}
@@ -411,53 +441,55 @@ export default function TelaSerie({ ativa, canais }: Props) {
             capa && <img className="tela-serie-capa" src={capa} alt="" />
           )}
 
-          {(info.genero || info.sinopse || info.elenco) && (
-            <div className="tela-serie-info">
-              {info.genero && <p className="tela-serie-genero">{info.genero}</p>}
-              {info.sinopse && <p className="tela-serie-sinopse">{info.sinopse}</p>}
-              {info.elenco && <p className="tela-serie-elenco">Elenco: {info.elenco}</p>}
-            </div>
-          )}
+          <div className="serie-detalhes">
+            {(info.genero || info.sinopse || info.elenco) && (
+              <div className="tela-serie-info">
+                {info.genero && <p className="tela-serie-genero">{info.genero}</p>}
+                {info.sinopse && <p className="tela-serie-sinopse">{info.sinopse}</p>}
+                {info.elenco && <p className="tela-serie-elenco">Elenco: {info.elenco}</p>}
+              </div>
+            )}
 
-          {info.temporadas.length > 1 && (
-            <div className="tela-serie-temporadas">
-              {info.temporadas.map((t) => (
-                <button
-                  key={t.numero}
-                  className={"botao" + (t.numero === temporada?.numero ? " ativo" : "")}
-                  data-nav
-                  onClick={() => setTemporadaAtiva(t.numero)}
-                >
-                  Temporada {t.numero}
-                </button>
+            {info.temporadas.length > 1 && (
+              <div className="tela-serie-temporadas">
+                {info.temporadas.map((t) => (
+                  <button
+                    key={t.numero}
+                    className={"botao" + (t.numero === temporada?.numero ? " ativo" : "")}
+                    data-nav
+                    onClick={() => setTemporadaAtiva(t.numero)}
+                  >
+                    Temporada {t.numero}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <ul className="tela-serie-episodios">
+              {(temporada?.episodios ?? []).map((e) => (
+                <li key={e.id}>
+                  <button
+                    id={"ep-" + e.id}
+                    className={"episodio" + (episodio?.id === e.id ? " ativo" : "")}
+                    data-nav
+                    onClick={() => tocar(e)}
+                  >
+                    <span className="episodio-numero">{e.numero}</span>
+                    <span className="episodio-texto">
+                      {e.id === ultimoId && (
+                        <span className="epg-linha">
+                          {e.id === episodio?.id ? (pausado ? "Selecionado" : "Em reprodução") : "▶ Continuar"}
+                          {e.id !== episodio?.id && posUltimo > 5 ? " (" + formatoTempo(posUltimo) + ")" : ""}{" "}
+                        </span>
+                      )}
+                      {e.titulo}
+                    </span>
+                    {e.duracao && <span className="episodio-duracao">{e.duracao}</span>}
+                  </button>
+                </li>
               ))}
-            </div>
-          )}
-
-          <ul className="tela-serie-episodios">
-            {(temporada?.episodios ?? []).map((e) => (
-              <li key={e.id}>
-                <button
-                  id={"ep-" + e.id}
-                  className={"episodio" + (episodio?.id === e.id ? " ativo" : "")}
-                  data-nav
-                  onClick={() => tocar(e)}
-                >
-                  <span className="episodio-numero">{e.numero}</span>
-                  <span className="episodio-texto">
-                    {e.id === ultimoId && (
-                      <span className="epg-linha">
-                        ▶ Continuar
-                        {posUltimo > 5 ? " (" + formatoTempo(posUltimo) + ")" : ""}{" "}
-                      </span>
-                    )}
-                    {e.titulo}
-                  </span>
-                  {e.duracao && <span className="episodio-duracao">{e.duracao}</span>}
-                </button>
-              </li>
-            ))}
-          </ul>
+            </ul>
+          </div>
         </>
       )}
     </div>

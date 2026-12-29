@@ -1,3 +1,4 @@
+import Icone from "./Icone";
 import { useEffect, useMemo } from "react";
 import { useNavigate } from "react-router-dom";
 import { SECOES } from "./secoes";
@@ -81,8 +82,6 @@ export default function Menu({
 
   return (
     <main className="menu">
-      {/* Grade de navegação: Ao Vivo alto à esquerda, demais em 2 linhas.
-          Ícones só em símbolos geométricos: a fonte da TV não tem emoji */}
       <section className="home-grade">
         {SECOES.map((s) => (
           <button
@@ -91,9 +90,9 @@ export default function Menu({
             data-nav
             onClick={() => navigate("/" + s.id)}
           >
-            <span className="icone">{s.icone}</span>
+            <Icone nome={s.id} />
             <strong>{s.rotulo}</strong>
-            <span>{indice.porTipo.get(s.id) ?? 0} itens</span>
+            {indice.porTipo.has(s.id) && <span>{indice.porTipo.get(s.id)} {indice.porTipo.get(s.id) === 1 ? "item" : "itens"}</span>}
           </button>
         ))}
 
@@ -102,9 +101,9 @@ export default function Menu({
           data-nav
           onClick={() => navigate("/favoritos")}
         >
-          <span className="icone">★</span>
+          <Icone nome="favoritos" />
           <strong>Favoritos</strong>
-          <span>{favoritosAqui} salvos</span>
+          <span>{favoritosAqui} {favoritosAqui === 1 ? "salvo" : "salvos"}</span>
         </button>
 
         <button
@@ -112,9 +111,9 @@ export default function Menu({
           data-nav
           onClick={() => navigate("/playlists")}
         >
-          <span className="icone">≡</span>
+          <Icone nome="playlists" />
           <strong>Playlists</strong>
-          <span>{totalPlaylists} salvas</span>
+          <span>{totalPlaylists} {totalPlaylists === 1 ? "salva" : "salvas"}</span>
         </button>
 
         <button
@@ -122,21 +121,20 @@ export default function Menu({
           data-nav
           onClick={() => navigate("/parental")}
         >
-          <span className="icone">◉</span>
+          <Icone nome="parental" />
           <strong>Parental</strong>
-          <span>bloqueio por grupo</span>
+          <span>Grupos e canais</span>
+        </button>
+        <button
+          className="card-menu card-busca"
+          data-nav
+          onClick={() => navigate("/buscar")}
+        >
+          <Icone nome="buscar" />
+          <strong>Buscar</strong>
+          <span>Todo o catálogo</span>
         </button>
       </section>
-
-      {/* Busca em destaque, largura total (sem ícone: lupa é emoji) */}
-      <button
-        className="card-menu card-busca"
-        data-nav
-        onClick={() => navigate("/buscar")}
-      >
-        <strong>Buscar</strong>
-        <span>&ensp; canais, filmes e séries de uma vez</span>
-      </button>
 
       {recentes.length > 0 && (
         <section className="home-linha">
@@ -150,7 +148,7 @@ export default function Menu({
                 onClick={() => abrirItem(r.url)}
                 title={r.nome}
               >
-                <Logo src={r.logo || ""} nome={r.nome} tamanho={110} />
+                <Logo src={r.logo || ""} nome={r.nome} tamanho={72} />
                 <span className="home-card-nome">{r.nome}</span>
               </button>
             ))}
@@ -160,12 +158,12 @@ export default function Menu({
 
       {/* Barra de informações, como no app de referência */}
       <footer className="home-rodape">
-        <span>Playlist: {nomePlaylist ?? "nenhuma conectada"}</span>
+        <span>{nomePlaylist ?? "Nenhuma playlist conectada"}</span>
         <span>{canais.length} itens carregados</span>
         {bloqueadosCount > 0 && (
-          <span>Parental: {bloqueadosCount} grupos bloqueados</span>
+          <span>{bloqueadosCount} grupos bloqueados</span>
         )}
-        <span>Versão 2.2.6</span>
+        <span>Versão 3.0.0</span>
       </footer>
     </main>
   );

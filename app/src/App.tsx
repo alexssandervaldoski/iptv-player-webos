@@ -164,6 +164,20 @@ function RotaNaoEncontrada() {
   return <Navigate to="/" replace />;
 }
 // Layout raiz: barra superior, avisos e a rota ativa dentro
+function Relogio() {
+  const [agora, setAgora] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setAgora(new Date()), 15000);
+    return () => window.clearInterval(timer);
+  }, []);
+  return (
+    <div className="relogio">
+      <span>{agora.toLocaleDateString("pt-BR", { weekday: "short", day: "numeric", month: "short" })}</span>
+      <time>{agora.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}</time>
+    </div>
+  );
+}
+
 function LayoutApp() {
   const d = useDados();
   const navegar = useNavigate();
@@ -195,7 +209,7 @@ function LayoutApp() {
       <header className="barra">
         <div className="marca">
           <img src="./icon.png" alt="" className="marca-icone" />
-          <h1 className="marca-nome">CineBeco Player</h1>
+          <h1 className="marca-nome">CineBeco <span>Player</span></h1>
         </div>
         {import.meta.env.DEV && (
         <button className="botao" data-nav onClick={() => navegar("/parental")}>
@@ -224,6 +238,7 @@ function LayoutApp() {
             hidden
           />
         )}
+        <Relogio />
       </header>
       {d.erro && <p className="erro">{d.erro}</p>}
       {d.avisoEpg && <p className="erro">{d.avisoEpg}</p>}
