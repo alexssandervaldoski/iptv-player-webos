@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:pc": "npm run build -- --mode pc",
     "lint": "oxlint",
     "preview": "vite preview"
   },

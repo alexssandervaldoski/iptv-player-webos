@@ -1,5 +1,6 @@
 import type { Canal, Playlist, Tipo } from "./types";
 import { lerCache, gravarCache } from "./comCache";
+import { enderecoPc } from "./enderecoPc";
 
 // Tempo até a cópia guardada vencer
 const TTL = 24 * 3600000; // 24 horas
@@ -58,7 +59,7 @@ function erroAcesso(): Error {
 
 // Alguns servidores mandam lixo antes do JSON; achamos o primeiro [ ou {
 async function pedir(url: string): Promise<unknown> {
-  const r = await fetch(url);
+  const r = await fetch(enderecoPc(url));
   if (!r.ok) throw new Error("HTTP " + r.status);
   const texto = await r.text();
   const inicio = texto.search(/[[{]/);

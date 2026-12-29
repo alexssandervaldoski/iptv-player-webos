@@ -1,14 +1,38 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import Hls from "hls.js";
+import type { LoaderCallbacks, LoaderConfiguration, LoaderContext } from "hls.js";
+import type mpegts from "mpegts.js";
+import { enderecoPc, USA_SERVIDOR_PC } from "./enderecoPc";
 
 interface Props {
   url: string;
+  aoVivo?: boolean;
   // Pré-carregamento do canal seguinte: mudo, toca escondido
   silencioso?: boolean;
   // Avisa quantas faixas de legenda o stream tem (0 = nenhuma)
   aoLegendas?: (total: number) => void;
-  // Escolhe a faixa de legenda (-1 = desligada)
+  // Escolha a faixa de legenda (-1 = desligada)
   legenda?: number;
+}
+
+const EH_HLS = /\.m3u8(?:$|[?#])/i;
+const EH_TS = /\.ts(?:$|[?#])/i;
+const EH_ARQUIVO = /\.(mp4|webm|ogg|mov|mkv|avi|m4v)(?:$|[?#])/i;
+
+// hls.js usa a URL da resposta como base para playlists e segmentos relativos.
+// Preserve o endereço final do provedor mesmo quando a requisição passa pelo PC.
+class CarregadorHlsPc extends Hls.DefaultConfig.loader {
+  load(contexto: LoaderContext, config: LoaderConfiguration, callbacks: LoaderCallbacks<LoaderContext>) {
+    super.load(contexto, config, {
+      ...callbacks,
+      onSuccess(resposta, stats, ctx, rede) {
+        const endereco = rede instanceof XMLHttpRequest
+          ? rede.getResponseHeader("X-CineBeco-URL-Final")
+          : null;
+        callbacks.onSuccess(endereco ? { ...resposta, url: endereco } : resposta, stats, ctx, rede);
+      },
+    });
+  }
 }
 
 // Configuração afinada para TVs: buffer moderado (memória limitada),
@@ -29,21 +53,23 @@ const CONFIG_HLS = {
   fragLoadingTimeOut: 30000,
   fragLoadingMaxRetry: 8,
   fragLoadingRetryDelay: 800,
+  ...(USA_SERVIDOR_PC && {
+    loader: CarregadorHlsPc,
+    xhrSetup(xhr: XMLHttpRequest, url: string) {
+      xhr.open("GET", enderecoPc(url), true);
+    },
+  }),
 };
 
 const MAX_TENTATIVAS = 5;
 
-// Só playlists HLS vão pelo hls.js. Tudo o que não termina em .m3u8
-// é stream (TS cru, mp4, mkv…) e vai DIRETO ao <video>: o navegador
-// da TV toca nativamente — era assim que os canais ao vivo funcionavam.
-const EH_HLS = /\.m3u8($|\?)/i;
-
 const Player = forwardRef<HTMLVideoElement, Props>(function Player(
-  { url, silencioso, aoLegendas, legenda },
+  { url, aoVivo = false, silencioso, aoLegendas, legenda },
   refExterno
 ) {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const hlsRef = useRef<Hls | null>(null);
+  const mpegtsRef = useRef<ReturnType<typeof mpegts.createPlayer> | null>(null);
   // "pronto" = tocando ou aguardando (nada aparece na tela)
   const [estado, setEstado] = useState<"pronto" | "reconectando" | "erro">("pronto");
   const [tentativa, setTentativa] = useState(0);
@@ -57,17 +83,21 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player(
     if (!el) return;
 
     let morto = false;
-    let tentativas = 0;       // recriações completas da conexão
+    let tentativas = 0; // recriações completas da conexão
     let recuperacoesRede = 0; // retomadas sem destruir a sessão
     let recuperacoesMedia = 0;
     let tocouAlgumaVez = false;
     let tentouNativo = false; // fallback nativo: uma única vez
     let timer: ReturnType<typeof setTimeout> | null = null;
 
-    const destruirHls = () => {
+    const destruirMotores = () => {
       if (hlsRef.current) {
         hlsRef.current.destroy();
         hlsRef.current = null;
+      }
+      if (mpegtsRef.current) {
+        mpegtsRef.current.destroy();
+        mpegtsRef.current = null;
       }
     };
 
@@ -79,6 +109,8 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player(
     const aoTocando = () => {
       if (morto) return;
       tocouAlgumaVez = true;
+      if (timer !== null) clearTimeout(timer);
+      timer = null;
       setEstado("pronto");
       setDetalhe("");
       recuperacoesRede = 0;
@@ -94,7 +126,7 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player(
 
     // Mão na roda: destrói tudo e refaz a conexão do zero
     const reconectar = (motivo: string) => {
-      if (morto) return;
+      if (morto || timer !== null) return;
       if (tentativas >= MAX_TENTATIVAS) {
         finalizar(motivo);
         return;
@@ -105,18 +137,17 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player(
       setEstado("reconectando");
       const espera = Math.min(8000, 500 * tentativas * tentativas);
       timer = setTimeout(() => {
+        timer = null;
         if (morto) return;
-        destruirHls();
         el.removeAttribute("src");
         conectar();
       }, espera);
     };
 
-    // Stream direto no <video> (TS cru, mp4, mkv…) — o caminho nativo
     const conectarNativo = () => {
-      destruirHls();
+      destruirMotores();
       el.addEventListener("loadedmetadata", aoMetaNativo);
-      el.src = url;
+      el.src = EH_HLS.test(url) ? url : enderecoPc(url);
       el.load();
       if (!silencioso) el.play().catch(() => {});
     };
@@ -132,14 +163,15 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player(
     };
 
     // Erro do elemento de vídeo: só importa no modo nativo
-    // (com hls.js ativo, quem trata os erros é o próprio hls)
+    // (com hls.js/mpegts ativos, quem trata os erros é o motor)
     const aoErroVideo = () => {
-      if (morto || hlsRef.current) return;
+      if (morto || hlsRef.current || mpegtsRef.current) return;
       reconectar("formato não suportado");
     };
 
     const conectar = () => {
       if (morto) return;
+      destruirMotores();
       if (Hls.isSupported() && EH_HLS.test(url)) {
         const hls = new Hls(CONFIG_HLS);
         hlsRef.current = hls;
@@ -206,6 +238,32 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player(
         });
         hls.attachMedia(el);
         hls.loadSource(url);
+      } else if (
+        (import.meta.env.DEV || import.meta.env.MODE === "pc") &&
+        USA_SERVIDOR_PC &&
+        !EH_HLS.test(url) &&
+        (EH_TS.test(url) || (aoVivo && !EH_ARQUIVO.test(url))) &&
+        el.canPlayType("video/mp2t") === ""
+      ) {
+        // A TV toca TS no próprio <video>. O PC carrega o motor sob demanda.
+        import("mpegts.js").then(({ default: motorTs }) => {
+          if (morto) return;
+          if (!motorTs.getFeatureList().mseLivePlayback) {
+            conectarNativo();
+            return;
+          }
+          const motor = motorTs.createPlayer(
+            { type: "mpegts", isLive: aoVivo, url: enderecoPc(url) },
+            { enableStashBuffer: false, liveBufferLatencyChasing: aoVivo }
+          );
+          mpegtsRef.current = motor;
+          motor.on(motorTs.Events.ERROR, (_tipo, motivo) => reconectar(String(motivo)));
+          motor.attachMediaElement(el);
+          motor.load();
+          tocar();
+        }).catch(() => {
+          if (!morto) conectarNativo();
+        });
       } else {
         conectarNativo();
       }
@@ -221,15 +279,15 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player(
     return () => {
       morto = true;
       if (timer) clearTimeout(timer);
-      destruirHls();
+      destruirMotores();
       el.removeEventListener("loadedmetadata", aoMetaNativo);
       el.removeEventListener("playing", aoTocando);
       el.removeEventListener("error", aoErroVideo);
       el.removeAttribute("src");
     };
-  }, [url]);
+  }, [url, aoVivo]);
 
-  // Aplica a faixa de legenda escolhida
+  // Aplica a faixa de legenda escolhida (CC preservado)
   useEffect(() => {
     const v = videoRef.current;
     if (!v) return;

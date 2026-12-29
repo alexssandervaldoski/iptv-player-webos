@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { enderecoPc } from "./enderecoPc";
 import { useBlocker, useNavigate, useParams } from "react-router-dom";
 import { carregarInfoSerie } from "./xtream";
 import type { Episodio, InfoSerie } from "./xtream";
@@ -333,7 +334,7 @@ export default function TelaSerie({ ativa, canais }: Props) {
             <video
               ref={videoRef}
               className="tela-serie-video"
-              src={episodio.url}
+              src={enderecoPc(episodio.url)}
               controls
               autoPlay
               playsInline

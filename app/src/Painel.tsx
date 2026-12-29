@@ -26,6 +26,7 @@ interface Props {
 }
 
 const EH_TV = /Web0S|webOS|SmartTV|LG Media Center/i.test(navigator.userAgent);
+const TEMPO_GUIA_MS = 5000;
 
 const TECLAS_CONTROLE: Record<number, string> = {
   13: "Enter",
@@ -41,6 +42,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const posicoes = usePosicoes();
   useFocoEspacial();
 
+  const [teatro, setTeatro] = useState(false);
   const [grupo, setGrupo] = useState("Todos");
   const [soFavoritos, setSoFavoritos] = useState(false);
   const [busca, setBusca] = useState("");
@@ -61,6 +63,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const telaCheiaRef = useRef<HTMLButtonElement>(null);
   const guiaRef = useRef<HTMLButtonElement>(null);
   const sairRef = useRef<HTMLButtonElement>(null);
+  const tempoGuiaRef = useRef<number | undefined>(undefined);
   const telaCheiaAoVivo = imersivo && EH_TV && tipo === "aovivo";
 
   // Relógio para o EPG se atualizar sozinho
@@ -68,6 +71,19 @@ export default function Painel({ canais, epg, tipo }: Props) {
     const t = setInterval(() => setAgora(Date.now()), 30000);
     return () => clearInterval(t);
   }, []);
+
+  // No PC, Esc sai do modo teatro
+  useEffect(() => {
+    if (!teatro) return;
+    function aoEsc(e: KeyboardEvent) {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        setTeatro(false);
+      }
+    }
+    window.addEventListener("keydown", aoEsc, true);
+    return () => window.removeEventListener("keydown", aoEsc, true);
+  }, [teatro]);
 
   // Ao entrar na seção, o foco vai ao primeiro botão da coluna de
   // grupos (Favoritos); sem a coluna, cai no primeiro focável da tela
@@ -283,10 +299,25 @@ export default function Painel({ canais, epg, tipo }: Props) {
     setModo((m) => (m === "lista" ? "poster" : "lista"));
   }
 
+  const ocultarGuia = useCallback(() => {
+    window.clearTimeout(tempoGuiaRef.current);
+    if (document.activeElement === guiaRef.current || document.activeElement === sairRef.current) {
+      areaRef.current?.focus({ preventScroll: true });
+    }
+    setGuiaAberto(false);
+  }, []);
+
+  const mostrarGuia = useCallback(() => {
+    window.clearTimeout(tempoGuiaRef.current);
+    setGuiaAberto(true);
+    tempoGuiaRef.current = window.setTimeout(ocultarGuia, TEMPO_GUIA_MS);
+  }, [ocultarGuia]);
+
   const abrirTelaCheia = useCallback(async () => {
     // O guia precisa ficar por cima do mesmo vídeo que já está tocando.
     if (EH_TV && tipo === "aovivo") {
       setImersivo(true);
+      mostrarGuia();
       return;
     }
     const alvo = videoRef.current ?? areaRef.current;
@@ -308,10 +339,10 @@ export default function Painel({ canais, epg, tipo }: Props) {
       setImersivo(true);
     }
     videoRef.current?.play?.().catch(() => {});
-  }, [tipo]);
+  }, [mostrarGuia, tipo]);
 
   const sairTelaCheia = useCallback(async () => {
-    setGuiaAberto(false);
+    ocultarGuia();
     setImersivo(false);
     if (telaCheiaAoVivo) telaCheiaRef.current?.focus({ preventScroll: true });
     if (!document.fullscreenElement) return;
@@ -320,21 +351,35 @@ export default function Painel({ canais, epg, tipo }: Props) {
     } catch {
       // ignora
     }
-  }, [telaCheiaAoVivo]);
+  }, [ocultarGuia, telaCheiaAoVivo]);
 
   const voltarDaTelaCheia = useCallback(() => {
     if (guiaAberto) {
-      setGuiaAberto(false);
+      ocultarGuia();
       return true;
     }
     if (!imersivo && !document.fullscreenElement) return false;
     void sairTelaCheia();
+    setTeatro(false);
     return true;
-  }, [guiaAberto, imersivo, sairTelaCheia]);
+  }, [guiaAberto, imersivo, ocultarGuia, sairTelaCheia]);
 
   useEffect(() => {
-    if (telaCheiaAoVivo) areaRef.current?.focus({ preventScroll: true });
-  }, [telaCheiaAoVivo]);
+    if (!telaCheiaAoVivo) return;
+    areaRef.current?.focus({ preventScroll: true });
+
+    function aoCursor(evento: Event) {
+      if ((evento as CustomEvent<{ visibility: boolean }>).detail?.visibility) mostrarGuia();
+    }
+
+    document.addEventListener("cursorStateChange", aoCursor);
+    window.addEventListener("mousemove", mostrarGuia, { passive: true });
+    return () => {
+      window.clearTimeout(tempoGuiaRef.current);
+      document.removeEventListener("cursorStateChange", aoCursor);
+      window.removeEventListener("mousemove", mostrarGuia);
+    };
+  }, [mostrarGuia, telaCheiaAoVivo]);
 
   useEffect(() => {
     if (!telaCheiaAoVivo || !atual) return;
@@ -346,23 +391,28 @@ export default function Painel({ canais, epg, tipo }: Props) {
       switch (tecla) {
         case "ArrowUp":
         case "ArrowDown": {
-          if (!e.repeat && indice >= 0 && filtrados.length > 1) {
-            const passo = tecla === "ArrowUp" ? -1 : 1;
-            const destino = (indice + passo + filtrados.length) % filtrados.length;
-            escolher(filtrados[destino]);
+          if (!e.repeat) {
+            mostrarGuia();
+            if (indice >= 0 && filtrados.length > 1) {
+              const passo = tecla === "ArrowUp" ? -1 : 1;
+              const destino = (indice + passo + filtrados.length) % filtrados.length;
+              escolher(filtrados[destino]);
+            }
           }
           break;
         }
         case "ArrowLeft":
-          guiaRef.current?.focus({ preventScroll: true });
+        case "ArrowRight": {
+          const botao = tecla === "ArrowLeft" ? guiaRef : sairRef;
+          mostrarGuia();
+          requestAnimationFrame(() => botao.current?.focus({ preventScroll: true }));
           break;
-        case "ArrowRight":
-          sairRef.current?.focus({ preventScroll: true });
-          break;
+        }
         case "Enter":
           if (!e.repeat) {
             if (document.activeElement === sairRef.current) void sairTelaCheia();
-            else setGuiaAberto((aberto) => !aberto);
+            else if (guiaAberto) ocultarGuia();
+            else mostrarGuia();
           }
           break;
         default:
@@ -374,7 +424,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
 
     window.addEventListener("keydown", aoControle, true);
     return () => window.removeEventListener("keydown", aoControle, true);
-  }, [atual, escolher, filtrados, sairTelaCheia, telaCheiaAoVivo]);
+  }, [atual, escolher, filtrados, guiaAberto, mostrarGuia, ocultarGuia, sairTelaCheia, telaCheiaAoVivo]);
 
   // O aviso de seek desaparece sozinho
   useEffect(() => {
@@ -427,6 +477,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
         new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })
       );
       setAtual(null);
+      setTeatro(false);
       setVarianteId(null);
     }
   }, [atual, blocker, voltarDaTelaCheia]);
@@ -448,11 +499,16 @@ export default function Painel({ canais, epg, tipo }: Props) {
 
   useNavegacao(() => {
     if (voltarDaTelaCheia()) return true;
+    if (teatro) {
+      setTeatro(false);
+      return true;
+    }
     if (atual) {
       window.dispatchEvent(
         new CustomEvent(EVENTO_IR_PARA, { detail: "canal-" + atual.id })
       );
       setAtual(null);
+      setTeatro(false);
       setVarianteId(null);
       return true;
     }
@@ -474,7 +530,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
   if (imersivo && !telaCheiaAoVivo && atual && variante) {
     return (
       <div className="modo-imersivo">
-        <Player ref={videoRef} key={variante.id} url={variante.url} />
+        <Player ref={videoRef} key={variante.id} url={variante.url} aoVivo={tipo === "aovivo"} />
         <div className="imersivo-info">
           <strong>{atual.nome}</strong>
           <span>{atual.grupo}</span>
@@ -488,7 +544,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
   }
 
   return (
-    <main className="painel-tres">
+    <main className={"painel-tres" + (teatro ? " teatro" : "")}>
       <ColunaGrupos
         grupos={grupos}
         totalTodos={entradas.length}
@@ -539,35 +595,27 @@ export default function Painel({ canais, epg, tipo }: Props) {
                 ref={videoRef}
                 key={variante.id}
                 url={variante.url}
+                aoVivo={tipo === "aovivo"}
                 aoLegendas={setFaixasLegenda}
                 legenda={legendaAtiva}
               />
               {avisoSeek && <div className="aviso-seek">{avisoSeek}</div>}
-              {telaCheiaAoVivo && (
-                <>
-                  <div className="imersivo-info">
+              {telaCheiaAoVivo && guiaAberto && prog && (
+                <section className="imersivo-epg" aria-label="Guia do canal">
+                  <div className="imersivo-epg-topo">
                     <strong>{atual.nome}</strong>
                     {filtrados.length > 1 && <span>↑/↓ Trocar canal</span>}
+                    <div className="imersivo-controles">
+                      <button className="botao" ref={guiaRef} onClick={ocultarGuia}>
+                        Ocultar guia
+                      </button>
+                      <button className="botao" ref={sairRef} onClick={sairTelaCheia}>
+                        Sair da tela cheia
+                      </button>
+                    </div>
                   </div>
-                  <div className="imersivo-controles">
-                    <button
-                      className="botao"
-                      ref={guiaRef}
-                      aria-expanded={guiaAberto}
-                      onClick={() => setGuiaAberto((aberto) => !aberto)}
-                    >
-                      Guia (EPG)
-                    </button>
-                    <button className="botao" ref={sairRef} onClick={sairTelaCheia}>
-                      Sair da tela cheia
-                    </button>
-                  </div>
-                  {guiaAberto && prog && (
-                    <section className="imersivo-epg" aria-label="Guia do canal">
-                      <BlocoEpg prog={prog} agora={agora} mostrarAviso />
-                    </section>
-                  )}
-                </>
+                  <BlocoEpg prog={prog} agora={agora} mostrarAviso />
+                </section>
               )}
             </div>
             <div className="titulo-canal">
@@ -593,6 +641,16 @@ export default function Painel({ canais, epg, tipo }: Props) {
               >
                 ⛶
               </button>
+              {!EH_TV && (
+                <button
+                  className={"botao botao-play" + (teatro ? " ativo" : "")}
+                  data-nav
+                  onClick={() => setTeatro((t) => !t)}
+                  title="Modo teatro"
+                >
+                  ▭
+                </button>
+              )}
               {faixasLegenda > 0 && (
                 <button
                   className={"botao botao-play" + (legendaAtiva >= 0 ? " ativo" : "")}

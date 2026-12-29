@@ -139,7 +139,7 @@ export default function TelaFavoritos({ canais }: Props) {
         <section className="painel coluna-player">
           {atual ? (
             <>
-              <Player key={atual.url} url={atual.url} />
+              <Player key={atual.url} url={atual.url} aoVivo={atual.tipo === "aovivo"} />
 
               <div className="titulo-canal">
                 <Logo src={atual.logo} nome={atual.nome} tamanho={56} />

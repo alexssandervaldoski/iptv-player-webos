@@ -1,41 +1,49 @@
-import react from '@vitejs/plugin-react'
-import { defineConfig } from 'vite'
+import react from "@vitejs/plugin-react";
+import { defineConfig, type Plugin } from "vite";
+import { atenderProxy, ROTA_PROXY } from "./proxy-pc.mjs";
 
-// Remove type="module" e crossorigin do index.html gerado.
-// Vale só no build: o webOS abre o app por file:// e não aceita scripts module.
-// No npm run dev o script precisa continuar como módulo.
-function removerModuleType() {
-  return {
-    name: 'remover-module-type',
-    enforce: 'post' as const,
-    apply: 'build' as const,
-    transformIndexHtml(html: string) {
+const proxyPc: Plugin = {
+  name: "proxy-cinebeco-pc",
+  configureServer(server) {
+    server.middlewares.use(ROTA_PROXY, atenderProxy);
+  },
+};
+
+// O webOS abre o pacote por file://. O script da TV é um IIFE clássico.
+const scriptClassico: Plugin = {
+  name: "script-classico-webos",
+  apply: "build",
+  transformIndexHtml: {
+    order: "post",
+    handler(html) {
       return html
-        .replace(/\s+type="module"/g, '')
-        .replace(/\s+crossorigin/g, '')
+        .replace(/\s+type="module"/g, "")
+        .replace(/\s+crossorigin/g, "")
         .replace(/<script src="([^"]+)"><\/script>/g, '<script defer src="$1"></script>');
     },
-  };
-}
-
-export default defineConfig({
-  base: './',
-  plugins: [
-    react(),
-    removerModuleType(),
-  ],
-  build: {
-    target: 'chrome68',
-    outDir: 'dist',
-    assetsDir: 'assets',
-    chunkSizeWarningLimit: 800,
-    modulePreload: false,
-    rollupOptions: {
-      output: {
-        format: 'iife',
-        inlineDynamicImports: true,
-        entryFileNames: 'assets/[name]-[hash].js',
-      },
-    },
   },
-})
+};
+
+export default defineConfig(({ mode }) => {
+  const pc = mode === "pc";
+  return {
+    base: "./",
+    plugins: [react(), proxyPc, ...(pc ? [] : [scriptClassico])],
+    server: { host: "127.0.0.1" },
+    build: pc
+      ? { outDir: "dist-pc", chunkSizeWarningLimit: 800 }
+      : {
+          target: "chrome68",
+          outDir: "dist",
+          assetsDir: "assets",
+          chunkSizeWarningLimit: 800,
+          modulePreload: false,
+          rollupOptions: {
+            output: {
+              format: "iife",
+              entryFileNames: "assets/[name]-[hash].js",
+            },
+          },
+        },
+  };
+});

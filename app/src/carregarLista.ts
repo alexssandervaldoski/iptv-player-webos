@@ -2,17 +2,18 @@ import { gunzipSync } from "fflate";
 import { parseM3U } from "./parseM3U";
 import { parseEpg } from "./epg";
 import type { Canal, Epg } from "./types";
+import { enderecoPc } from "./enderecoPc";
 
 // Tempo máximo de download. Ajuste se o guia (EPG) for muito grande.
 const TEMPO_LIMITE_MS = 120000;
 
 // Baixa os bytes do endereço, com tempo limite
-async function buscar(url: string): Promise<ArrayBuffer> {
+async function baixarBytes(url: string): Promise<ArrayBuffer> {
   const controle = typeof AbortController !== "undefined" ? new AbortController() : null;
   const relogio = controle ? setTimeout(() => controle.abort(), TEMPO_LIMITE_MS) : null;
 
   try {
-    const resposta = await fetch(url, {
+    const resposta = await fetch(enderecoPc(url), {
       cache: "no-cache",
       signal: controle ? controle.signal : undefined,
     });
@@ -25,18 +26,6 @@ async function buscar(url: string): Promise<ArrayBuffer> {
     throw e;
   } finally {
     if (relogio) clearTimeout(relogio);
-  }
-}
-
-// Tenta baixar direto. Em desenvolvimento, se falhar por CORS, usa o servidor local.
-async function baixarBytes(url: string): Promise<ArrayBuffer> {
-  try {
-    return await buscar(url);
-  } catch (e) {
-    if (import.meta.env.DEV && e instanceof TypeError && /^https?:\/\//i.test(url)) {
-      return buscar("/proxy?url=" + encodeURIComponent(url));
-    }
-    throw e;
   }
 }
 

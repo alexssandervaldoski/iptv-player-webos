@@ -171,9 +171,12 @@ h1, h2, h3 { color: var(--texto-forte); margin: 0; }
 .imersivo-info span { font-size: 0.85rem; color: var(--azul); }
 .imersivo-sair { position: absolute; top: 24px; right: 32px; background: rgba(15, 23, 42, 0.85); border-color: var(--amarelo); color: var(--amarelo-claro); }
 .area-video.modo-imersivo { width: auto; outline: none; }
-.imersivo-controles { position: absolute; top: 24px; right: 32px; display: flex; }
-.imersivo-epg { position: absolute; left: 32px; bottom: 32px; width: 640px; max-width: calc(100% - 64px); color: var(--texto-forte); background: rgba(15, 23, 42, 0.96); border-radius: 14px; }
-.imersivo-epg > .aviso-limite { margin: 0; padding: 14px 16px; }
+.imersivo-epg { position: absolute; left: 0; right: 0; bottom: 0; padding: 16px 32px 24px; color: var(--texto-forte); background: rgba(15, 23, 42, 0.94); border-top: 1px solid var(--borda); }
+.imersivo-epg-topo { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; padding-bottom: 8px; }
+.imersivo-epg-topo > strong { margin-right: 16px; font-size: 1.25rem; }
+.imersivo-epg-topo > span { margin-right: auto; color: var(--azul-claro); }
+.imersivo-controles { display: flex; flex-wrap: wrap; }
+.imersivo-epg .epg-bloco { padding: 0; background: transparent; border: 0; }
 /* Playlists: lista */
 .lista-playlists { display: flex; flex-direction: column; gap: 12px; padding: 8px 0 24px; margin-left: 16px;}
 .card-playlist { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 20px; border-radius: 12px; background: var(--fundo-card); border: 1px solid var(--borda); }
@@ -245,3 +248,22 @@ h1, h2, h3 { color: var(--texto-forte); margin: 0; }
 /* Estado ativo (ex.: quando o canal já é favorito) */
 .coluna-player .botao.ativo { background: var(--fundo-card-ativo); border-color: var(--amarelo); }
 .form-playlist .modos .botao.ativo { background: #1e293b; border-color: #475569; color: #f1f5f9; font-weight: bold; }
+
+/* ===== Modo teatro (PC): vídeo dominante, lista ao lado ===== */
+.painel-tres.teatro .coluna-grupos {
+  display: none;             /* grupos saem de cena */
+}
+
+/* Se as colunas do .painel-tres forem GRID, esta linha resolve: */
+.painel-tres.teatro {
+  grid-template-columns: 300px 1fr;
+}
+
+/* Se forem FLEX, estas entram no lugar: */
+.painel-tres.teatro .coluna-canais {
+  flex: 0 0 300px;
+  min-width: 300px;
+}
+.painel-tres.teatro .coluna-player {
+  flex: 1 1 auto;
+}
