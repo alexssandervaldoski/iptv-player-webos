@@ -254,7 +254,7 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player(
           }
           const motor = motorTs.createPlayer(
             { type: "mpegts", isLive: aoVivo, url: enderecoPc(url) },
-            { enableStashBuffer: false, liveBufferLatencyChasing: aoVivo }
+            { enableStashBuffer: aoVivo, liveBufferLatencyChasing: false }
           );
           mpegtsRef.current = motor;
           motor.on(motorTs.Events.ERROR, (_tipo, motivo) => reconectar(String(motivo)));

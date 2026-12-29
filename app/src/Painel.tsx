@@ -730,7 +730,7 @@ export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, ao
           else escolher(entrada);
         }}
         tv={EH_TV}
-        aoFavoritar={aoVivo ? favoritarCanal : undefined}
+        aoFavoritar={favoritarCanal}
         aoCadeado={aoVivo ? (entrada) => {
           const id = chaveCanal(playlistId, entrada);
           if (liberado?.id === id) {

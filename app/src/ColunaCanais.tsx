@@ -81,6 +81,17 @@ export default function ColunaCanais({
     }
   }
 
+  function botaoFavorito(e: Entrada) {
+    if (!aoFavoritar) return null;
+    return (
+      <button className="botao acao-canal" data-nav data-acao-canal="favorito"
+        aria-label={"Favorito: " + e.nome} aria-pressed={Boolean(e.favorito)}
+        onClick={() => aoFavoritar(e)}>
+        {e.favorito ? "♥" : "♡"}
+      </button>
+    );
+  }
+
   return (
     <section className="coluna coluna-canais" data-nav-coluna="canais">
       {/* Campo nativo: na TV, o teclado da LG abre automaticamente */}
@@ -119,9 +130,9 @@ export default function ColunaCanais({
           className={"modo-" + modo}
           renderizar={({ entrada: e, noAr, posicao }, i) =>
             modo === "poster" ? (
+              <div className="cartao-catalogo" data-indice={i} data-linha-canal>
               <button
                 id={"canal-" + e.id}
-                data-indice={i}
                 className={"poster" + (atualId === e.id ? " ativo" : "")}
                 data-canal-principal
                 data-nav
@@ -132,7 +143,6 @@ export default function ColunaCanais({
                 <span className="poster-arte">
                   <PosterArte src={e.logo} nome={e.nome} />
                 </span>
-                {e.favorito && <span className="poster-estrela">★</span>}
                 {e.variantes.length > 1 && (
                   <span className="poster-selo">
                     {e.variantes.map((v) => qualidade(v.nome) || "?").join(" · ")}
@@ -145,6 +155,8 @@ export default function ColunaCanais({
                 )}
                 <span className="poster-nome">{e.nome}</span>
               </button>
+              {botaoFavorito(e)}
+              </div>
             ) : (
               <div className="linha-canal" data-indice={i} data-linha-canal>
               <button
@@ -178,13 +190,7 @@ export default function ColunaCanais({
                   </span>
                 )}
               </button>
-              {aoFavoritar && (
-                <button className="botao acao-canal" data-nav data-acao-canal="favorito"
-                  aria-label={"Favorito: " + e.nome} aria-pressed={Boolean(e.favorito)}
-                  onClick={() => aoFavoritar(e)}>
-                  {e.favorito ? "♥" : "♡"}
-                </button>
-              )}
+              {botaoFavorito(e)}
               {aoCadeado && (
                 <button className="botao acao-canal" data-nav data-acao-canal="parental"
                   aria-label={(estaLiberado?.(e) ? "Bloquear novamente " : "Bloquear canal ") + e.nome}

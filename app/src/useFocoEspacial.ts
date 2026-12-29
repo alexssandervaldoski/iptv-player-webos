@@ -102,17 +102,23 @@ function mover(dir: Direcao): boolean {
     const mesmoItem = linha
       ? lista.filter((c) => c.el !== origem.el && linha.contains(c.el) && Number.isFinite(distancia(origem.r, c.r, dir)))
       : [];
+    const linhaGrade = origem.el.closest(".modo-poster .lvi-linha");
+    const outrosCartoes = linhaGrade
+      ? lista.filter((c) => linhaGrade.contains(c.el) && !linha?.contains(c.el)
+        && c.el.matches("[data-canal-principal]") && Number.isFinite(distancia(origem.r, c.r, dir)))
+      : [];
     const vizinhos = nome
       ? lista.filter((c) => c.el.closest<HTMLElement>("[data-nav-coluna]")?.dataset.navColuna === nome)
       : [];
     const canais = vizinhos.filter((c) => c.el.matches("[data-canal-principal]"));
     const ativo = vizinhos.find((c) => c.el.matches(".item.ativo"));
     const alvos = mesmoItem.length ? mesmoItem
+      : outrosCartoes.length ? outrosCartoes
       : nome === "grupos" && ativo ? [ativo]
       : canais.length ? canais : vizinhos;
     if (alvos.length) {
       const destino = alvos.reduce((a, b) => {
-        const custo = (c: Candidato) => mesmoItem.length
+        const custo = (c: Candidato) => mesmoItem.length || outrosCartoes.length
           ? distancia(origem.r, c.r, dir)
           : Math.abs(origem.r.top - c.r.top);
         return custo(a) <= custo(b) ? a : b;
