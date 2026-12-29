@@ -26,12 +26,20 @@ const scriptClassico: Plugin = {
 
 export default defineConfig(({ mode }) => {
   const pc = mode === "pc";
+  const firetv = mode === "firetv";
   return {
     base: "./",
-    plugins: [react(), proxyPc, ...(pc ? [] : [scriptClassico])],
+    plugins: [
+      react(), proxyPc,
+      ...(!pc && !firetv ? [scriptClassico] : []),
+      ...(firetv ? [{
+        name: "viewport-firetv",
+        transformIndexHtml: (html: string) => html.replace("width=device-width, initial-scale=1.0", "width=1920"),
+      }] : []),
+    ],
     server: { host: "127.0.0.1" },
-    build: pc
-      ? { outDir: "dist-pc", chunkSizeWarningLimit: 800 }
+    build: pc || firetv
+      ? { outDir: firetv ? "dist-firetv" : "dist-pc", ...(firetv ? { target: "chrome68" } : {}), chunkSizeWarningLimit: 800 }
       : {
           target: "chrome68",
           outDir: "dist",

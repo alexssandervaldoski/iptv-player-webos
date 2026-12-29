@@ -239,7 +239,7 @@ const Player = forwardRef<HTMLVideoElement, Props>(function Player(
         hls.attachMedia(el);
         hls.loadSource(url);
       } else if (
-        (import.meta.env.DEV || import.meta.env.MODE === "pc") &&
+        (import.meta.env.DEV || import.meta.env.MODE === "pc" || import.meta.env.MODE === "firetv") &&
         USA_SERVIDOR_PC &&
         !EH_HLS.test(url) &&
         (EH_TS.test(url) || (aoVivo && !EH_ARQUIVO.test(url))) &&
