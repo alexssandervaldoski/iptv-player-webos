@@ -10,6 +10,7 @@ const MAPA: Record<string, Direcao> = {
   ArrowLeft: "esq",
   ArrowRight: "dir",
 };
+const CODIGOS: Record<number, Direcao> = { 37: "esq", 38: "cima", 39: "dir", 40: "baixo" };
 
 const TIPOS_DE_TEXTO = ["text", "search", "url", "tel", "email", "password", "number"];
 
@@ -31,7 +32,8 @@ interface Candidato {
 // Ignora desativados e os que estão escondidos.
 function candidatos(): Candidato[] {
   const saida: Candidato[] = [];
-  const nodos = document.querySelectorAll<HTMLElement>(SELETOR);
+  const raiz = document.querySelector("[data-nav-modal]") ?? document;
+  const nodos = raiz.querySelectorAll<HTMLElement>(SELETOR);
 
   for (let i = 0; i < nodos.length; i++) {
     const el = nodos[i];
@@ -89,11 +91,48 @@ function mover(dir: Direcao): boolean {
     return true;
   }
 
+  const coluna = origem.el.closest<HTMLElement>("[data-nav-coluna]")?.dataset.navColuna;
+  if (coluna && (dir === "esq" || dir === "dir")) {
+    const nome = coluna === "grupos" && dir === "dir" ? "canais"
+      : coluna === "canais" && dir === "esq" ? "grupos"
+      : coluna === "canais" && dir === "dir" ? "player"
+      : coluna === "player" && dir === "esq" ? "canais"
+      : undefined;
+    const linha = origem.el.closest("[data-linha-canal]");
+    const mesmoItem = linha
+      ? lista.filter((c) => c.el !== origem.el && linha.contains(c.el) && Number.isFinite(distancia(origem.r, c.r, dir)))
+      : [];
+    const vizinhos = nome
+      ? lista.filter((c) => c.el.closest<HTMLElement>("[data-nav-coluna]")?.dataset.navColuna === nome)
+      : [];
+    const canais = vizinhos.filter((c) => c.el.matches("[data-canal-principal]"));
+    const ativo = vizinhos.find((c) => c.el.matches(".item.ativo"));
+    const alvos = mesmoItem.length ? mesmoItem
+      : nome === "grupos" && ativo ? [ativo]
+      : canais.length ? canais : vizinhos;
+    if (alvos.length) {
+      const destino = alvos.reduce((a, b) => {
+        const custo = (c: Candidato) => mesmoItem.length
+          ? distancia(origem.r, c.r, dir)
+          : Math.abs(origem.r.top - c.r.top);
+        return custo(a) <= custo(b) ? a : b;
+      });
+      destino.el.focus({ preventScroll: true });
+      destino.el.scrollIntoView({ block: "nearest", inline: "nearest" });
+      return true;
+    }
+  }
+
   let melhor: Candidato | null = null;
   let menor = Infinity;
 
-  for (const c of lista) {
+  const mesmaColuna = coluna && (dir === "cima" || dir === "baixo")
+    ? lista.filter((c) => c.el.closest<HTMLElement>("[data-nav-coluna]")?.dataset.navColuna === coluna
+      && Number.isFinite(distancia(origem.r, c.r, dir)))
+    : [];
+  for (const c of mesmaColuna.length ? mesmaColuna : lista) {
     if (c === origem) continue;
+    if (coluna && (dir === "esq" || dir === "dir") && c.el.closest<HTMLElement>("[data-nav-coluna]")?.dataset.navColuna !== coluna) continue;
     const d = distancia(origem.r, c.r, dir);
     if (d < menor) {
       menor = d;
@@ -115,7 +154,7 @@ export function useFocoEspacial() {
     let ocupado = false;
 
     function aoTeclar(e: KeyboardEvent) {
-      const dir = MAPA[e.key];
+      const dir = MAPA[e.key] ?? CODIGOS[e.keyCode];
       if (!dir) return;
 
       const alvo = e.target as HTMLElement;

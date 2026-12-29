@@ -9,11 +9,13 @@ import type { Indice } from "./indice";
 
 interface Props {
   canais: Canal[];
+  canaisTodos: Canal[];
+  aoParentalMudou(): void;
   epg: Epg | null;
   indice: Indice;
 }
 
-export default function Secao({ canais, epg, indice }: Props) {
+export default function Secao({ canais, canaisTodos, epg, indice, aoParentalMudou }: Props) {
   const { secao } = useParams();
   const navigate = useNavigate();
   const { favoritos } = useFavoritos();
@@ -23,6 +25,10 @@ export default function Secao({ canais, epg, indice }: Props) {
   const doTipo = useMemo(
     () => (atual ? canais.filter((c) => c.tipo === atual.id) : []),
     [canais, atual]
+  );
+  const aoVivoCompleto = useMemo(
+    () => secao === "aovivo" ? canaisTodos.filter((c) => c.tipo === "aovivo") : [],
+    [canaisTodos, secao]
   );
 
   // Contagem de favoritos usando o índice pronto (sem varrer a lista de novo)
@@ -73,7 +79,7 @@ export default function Secao({ canais, epg, indice }: Props) {
       </nav>
 
       {/* key: reinicia o Painel ao trocar de seção */}
-      <Painel key={atual.id} canais={doTipo} epg={epg} tipo={atual.id} />
+      <Painel key={atual.id} canais={doTipo} epg={epg} tipo={atual.id} aoVivoCompleto={aoVivoCompleto} aoParentalMudou={aoParentalMudou} />
     </div>
   );
 }

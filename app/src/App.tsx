@@ -158,7 +158,7 @@ function RotaSecaoRoteada() {
       d.aoVisivel(tipo);
     }
   }, [tipo, d.aoVisivel]);
-  return <Secao canais={d.canais} epg={d.epg} indice={d.indice} />;
+  return <Secao canais={d.canais} canaisTodos={d.canaisTodos} epg={d.epg} indice={d.indice} aoParentalMudou={d.aoParentalMudou} />;
 }
 function RotaNaoEncontrada() {
   return <Navigate to="/" replace />;

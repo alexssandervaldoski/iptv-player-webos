@@ -9,6 +9,7 @@ interface Props {
   aoVerFavoritos(): void;
   aoVerTodos(): void;
   aoEscolherGrupo(nome: string): void;
+  aoAbrirParental?(): void;
 }
 
 export default function ColunaGrupos({
@@ -20,9 +21,10 @@ export default function ColunaGrupos({
   aoVerFavoritos,
   aoVerTodos,
   aoEscolherGrupo,
+  aoAbrirParental,
 }: Props) {
   return (
-    <aside className="coluna coluna-grupos">
+    <aside className="coluna coluna-grupos" data-nav-coluna="grupos">
       <ul className="lista">
         <li>
           <button
@@ -35,6 +37,9 @@ export default function ColunaGrupos({
             <span>{totalFavoritos}</span>
           </button>
         </li>
+        {aoAbrirParental && (
+          <li><button id="atalho-parental" className="item" data-nav onClick={aoAbrirParental}>🔒 Parental</button></li>
+        )}
         <li>
           <button
             className={"item" + (!soFavoritos && grupoAtual === "Todos" ? " ativo" : "")}

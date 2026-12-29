@@ -41,7 +41,11 @@ interface Props {
   aoAlternarAgrupar(): void;
   aoAlternarOrdenar(): void;
   aoTrocarModo(): void;
-  aoEscolher(entrada: Entrada): void;
+  aoEscolher(entrada: Entrada, cliques: number): void;
+  tv?: boolean;
+  aoFavoritar?(entrada: Entrada): void;
+  aoCadeado?(entrada: Entrada): void;
+  grupoLiberado?: string | null;
   // Clique numa série do catálogo: abre a tela de detalhes
   aoAbrirSerie(idSerie: number): void;
   textoVazio: string;
@@ -60,21 +64,25 @@ export default function ColunaCanais({
   aoAlternarOrdenar,
   aoTrocarModo,
   aoEscolher,
+  tv,
+  aoFavoritar,
+  aoCadeado,
+  grupoLiberado,
   aoAbrirSerie,
   textoVazio,
 }: Props) {
   // Séries do catálogo abrem a tela delas; o resto vai ao player
-  function abrirEntrada(e: Entrada) {
+  function abrirEntrada(e: Entrada, cliques: number) {
     const u = e.variantes[0]?.url ?? "";
     if (u.startsWith("xtream-series:")) {
       aoAbrirSerie(Number(u.slice("xtream-series:".length)));
     } else {
-      aoEscolher(e);
+      aoEscolher(e, cliques);
     }
   }
 
   return (
-    <section className="coluna coluna-canais">
+    <section className="coluna coluna-canais" data-nav-coluna="canais">
       {/* Campo nativo: na TV, o teclado da LG abre automaticamente */}
       <input
         type="text"
@@ -115,8 +123,10 @@ export default function ColunaCanais({
                 id={"canal-" + e.id}
                 data-indice={i}
                 className={"poster" + (atualId === e.id ? " ativo" : "")}
+                data-canal-principal
                 data-nav
-                onClick={() => abrirEntrada(e)}
+                onClick={(evento) => abrirEntrada(e, evento.detail)}
+                onKeyDown={(evento) => { if (evento.repeat && (evento.key === "Enter" || evento.keyCode === 13)) evento.preventDefault(); }}
                 title={e.nome}
               >
                 <span className="poster-arte">
@@ -136,15 +146,17 @@ export default function ColunaCanais({
                 <span className="poster-nome">{e.nome}</span>
               </button>
             ) : (
+              <div className="linha-canal" data-indice={i} data-linha-canal>
               <button
                 id={"canal-" + e.id}
-                data-indice={i}
                 className={"item" + (atualId === e.id ? " ativo" : "")}
+                data-canal-principal
                 data-nav
-                onClick={() => abrirEntrada(e)}
+                onClick={(evento) => abrirEntrada(e, evento.detail)}
+                onKeyDown={(evento) => { if (evento.repeat && (evento.key === "Enter" || evento.keyCode === 13)) evento.preventDefault(); }}
                 title={e.nome}
               >
-                <Logo src={e.logo} nome={e.nome} />
+                <Logo src={e.logo} nome={e.nome} tamanho={tv ? 36 : undefined} />
 
                 <span className="nome-item">
                   <span>
@@ -166,6 +178,21 @@ export default function ColunaCanais({
                   </span>
                 )}
               </button>
+              {aoFavoritar && (
+                <button className="botao acao-canal" data-nav data-acao-canal="favorito"
+                  aria-label={"Favorito: " + e.nome} aria-pressed={Boolean(e.favorito)}
+                  onClick={() => aoFavoritar(e)}>
+                  {e.favorito ? "♥" : "♡"}
+                </button>
+              )}
+              {aoCadeado && (
+                <button className="botao acao-canal" data-nav data-acao-canal="parental"
+                  aria-label={(grupoLiberado === e.grupo ? "Bloquear novamente " : "Bloquear grupo ") + e.grupo}
+                  onClick={() => aoCadeado(e)}>
+                  {grupoLiberado === e.grupo ? "🔓" : "🔒"}
+                </button>
+              )}
+              </div>
             )
           }
         />

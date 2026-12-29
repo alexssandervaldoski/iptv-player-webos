@@ -18,11 +18,15 @@ import { EVENTO_IR_PARA } from "./ListaVirtual";
 import { consumirPedido } from "./pedidoAbrir";
 import { gravarRecente } from "./recentes";
 import { posicaoDe, gravarPosicao, usePosicoes } from "./posicoesFilmes";
+import { chaveBloqueio, gravarBloqueados, lerBloqueados } from "./parental";
+import ParentalRapido from "./ParentalRapido";
 
 interface Props {
   canais: Canal[];
   epg: Epg | null;
   tipo?: Tipo;
+  aoVivoCompleto: Canal[];
+  aoParentalMudou(): void;
 }
 
 const EH_TV = /Web0S|webOS|SmartTV|LG Media Center/i.test(navigator.userAgent);
@@ -36,7 +40,7 @@ const TECLAS_CONTROLE: Record<number, string> = {
   40: "ArrowDown",
 };
 
-export default function Painel({ canais, epg, tipo }: Props) {
+export default function Painel({ canais: visiveis, epg, tipo, aoVivoCompleto, aoParentalMudou }: Props) {
   const navigate = useNavigate();
   const { favoritos, alternar } = useFavoritos();
   const posicoes = usePosicoes();
@@ -57,6 +61,15 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const [avisoSeek, setAvisoSeek] = useState("");
   const [faixasLegenda, setFaixasLegenda] = useState(0);
   const [legendaAtiva, setLegendaAtiva] = useState(-1);
+  const [grupoLiberado, setGrupoLiberado] = useState<string | null>(null);
+  const [modal, setModal] = useState<{ alvo: string | null } | null>(null);
+  const focoParental = useRef<HTMLElement | null>(null);
+  const aoVivo = tipo === "aovivo";
+  const canais = useMemo(() => {
+    if (grupoLiberado === null) return visiveis;
+    const ids = new Set(visiveis.map((c) => c.id));
+    return [...visiveis, ...aoVivoCompleto.filter((c) => c.grupo === grupoLiberado && !ids.has(c.id))];
+  }, [aoVivoCompleto, grupoLiberado, visiveis]);
 
   const videoRef = useRef<HTMLVideoElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
@@ -85,12 +98,11 @@ export default function Painel({ canais, epg, tipo }: Props) {
     return () => window.removeEventListener("keydown", aoEsc, true);
   }, [teatro]);
 
-  // Ao entrar na seção, o foco vai ao primeiro botão da coluna de
-  // grupos (Favoritos); sem a coluna, cai no primeiro focável da tela
+  // Começa no filtro selecionado para manter a lista disponível ao entrar.
   useEffect(() => {
     const t = setTimeout(() => {
       const grupoEl = document.querySelector<HTMLElement>(
-        ".coluna-grupos [data-nav]"
+        ".coluna-grupos .item.ativo"
       );
       if (grupoEl) grupoEl.focus({ preventScroll: true });
       else focarPrimeiro();
@@ -289,6 +301,56 @@ export default function Painel({ canais, epg, tipo }: Props) {
     setVarianteId(null);
   }, []);
 
+  const fecharParental = useCallback(() => {
+    setModal(null);
+    requestAnimationFrame(() => {
+      const anterior = focoParental.current;
+      const botao = anterior?.isConnected ? anterior : document.getElementById("atalho-parental");
+      botao?.focus({ preventScroll: true });
+    });
+  }, []);
+
+  function abrirParental(alvo: string | null) {
+    focoParental.current = document.activeElement as HTMLElement | null;
+    setModal({ alvo });
+  }
+
+  function fecharCanalDoGrupo(nome: string | null) {
+    if (atual?.grupo !== nome) return;
+    setAtual(null);
+    setVarianteId(null);
+  }
+
+  function travarNovamente() {
+    fecharCanalDoGrupo(grupoLiberado);
+    if (grupo === grupoLiberado) setGrupo("Todos");
+    setGrupoLiberado(null);
+    fecharParental();
+  }
+
+  function autorizarParental(nome: string) {
+    if (!modal) return;
+    const chave = chaveBloqueio("aovivo", nome);
+    const bloqueados = lerBloqueados();
+    if (modal.alvo !== null) {
+      gravarBloqueados(bloqueados.includes(chave) ? bloqueados : [...bloqueados, chave]);
+      fecharCanalDoGrupo(nome);
+      aoParentalMudou();
+    } else if (bloqueados.includes(chave)) {
+      if (grupoLiberado !== nome) fecharCanalDoGrupo(grupoLiberado);
+      setGrupoLiberado(nome);
+      setGrupo(nome);
+      setSoFavoritos(false);
+      setBusca("");
+    }
+    fecharParental();
+  }
+
+  function favoritarCanal(entrada: Entrada) {
+    const variante = entrada.variantes.find((v) => urlsFavoritas.has(v.url)) ?? entrada.variantes[0];
+    if (variante) alternar({ url: variante.url, nome: entrada.nome, grupo: entrada.grupo, logo: entrada.logo });
+  }
+
   function alternarAgrupar() {
     setAgrupar((a) => !a);
     setAtual(null);
@@ -438,7 +500,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
   // as setas voltam à navegação espacial da lista. Dentro de campo de
   // texto, as setas seguem sendo do cursor.
   useEffect(() => {
-    if (!atual || telaCheiaAoVivo) return;
+    if (!atual || tipo !== "filmes" || modal) return;
     function aoSeta(e: KeyboardEvent) {
       const esq = e.key === "ArrowLeft";
       const dir = e.key === "ArrowRight";
@@ -455,7 +517,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
     }
     window.addEventListener("keydown", aoSeta, true);
     return () => window.removeEventListener("keydown", aoSeta, true);
-  }, [atual, telaCheiaAoVivo]);
+  }, [atual, modal, tipo]);
 
   // Botão Voltar (controle, navegador ou Alt+←) com vídeo aberto: chegava
   // como navegação de histórico, invisível para o tratamento de teclas —
@@ -464,13 +526,17 @@ export default function Painel({ canais, epg, tipo }: Props) {
   const blocker = useBlocker(
     ({ currentLocation, nextLocation, historyAction }) =>
       historyAction === "POP" &&
-      atual !== null &&
+      (atual !== null || modal !== null) &&
       currentLocation.pathname !== nextLocation.pathname
   );
 
   useEffect(() => {
     if (blocker.state !== "blocked") return;
     blocker.reset(); // fica na seção; o vídeo fechamos nós mesmos
+    if (modal) {
+      fecharParental();
+      return;
+    }
     if (voltarDaTelaCheia()) return;
     if (atual) {
       window.dispatchEvent(
@@ -480,7 +546,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
       setTeatro(false);
       setVarianteId(null);
     }
-  }, [atual, blocker, voltarDaTelaCheia]);
+  }, [atual, blocker, fecharParental, modal, voltarDaTelaCheia]);
 
   // Pedido vindo da busca global ou da Home: quando a lista desta seção
   // estiver em cena, abre o canal pedido pela URL e leva o foco até ele.
@@ -498,6 +564,10 @@ export default function Painel({ canais, epg, tipo }: Props) {
   }, [entradas, escolher]);
 
   useNavegacao(() => {
+    if (modal) {
+      fecharParental();
+      return true;
+    }
     if (voltarDaTelaCheia()) return true;
     if (teatro) {
       setTeatro(false);
@@ -516,7 +586,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
     return true;
   });
 
-  if (canais.length === 0) {
+  if (canais.length === 0 && !aoVivo) {
     return (
       <p className="vazio">
         Nenhum item nesta seção. Verifique os nomes dos grupos da sua lista.
@@ -526,6 +596,7 @@ export default function Painel({ canais, epg, tipo }: Props) {
 
   const prog = atual ? programaAgora(programasDa(atual), agora) : null;
   const favoritoAtual = variante ? urlsFavoritas.has(variante.url) : false;
+  const gruposBloqueados = modal && modal.alvo === null ? new Set(lerBloqueados()) : null;
 
   if (imersivo && !telaCheiaAoVivo && atual && variante) {
     return (
@@ -544,13 +615,14 @@ export default function Painel({ canais, epg, tipo }: Props) {
   }
 
   return (
-    <main className={"painel-tres" + (teatro ? " teatro" : "")}>
+    <main className={"painel-tres" + (teatro ? " teatro" : "") + (EH_TV ? " painel-tv" : "")}>
       <ColunaGrupos
         grupos={grupos}
         totalTodos={entradas.length}
         totalFavoritos={totalFavoritos}
         soFavoritos={soFavoritos}
         grupoAtual={grupoAtual}
+        aoAbrirParental={aoVivo ? () => abrirParental(null) : undefined}
         aoVerFavoritos={() => setSoFavoritos(true)}
         aoVerTodos={() => {
           setSoFavoritos(false);
@@ -579,11 +651,23 @@ export default function Painel({ canais, epg, tipo }: Props) {
         aoAlternarOrdenar={() => setOrdenar((o) => !o)}
         aoTrocarModo={proximoModo}
         aoAbrirSerie={(idSerie) => navigate("/serie/" + idSerie)}
-        aoEscolher={escolher}
+        aoEscolher={(entrada, cliques) => {
+          if (aoVivo && atual?.id === entrada.id && (EH_TV || cliques === 2)) void abrirTelaCheia();
+          else escolher(entrada);
+        }}
+        tv={EH_TV}
+        aoFavoritar={aoVivo ? favoritarCanal : undefined}
+        aoCadeado={aoVivo ? (entrada) => {
+          if (entrada.grupo === grupoLiberado) {
+            focoParental.current = document.activeElement as HTMLElement | null;
+            travarNovamente();
+          } else abrirParental(entrada.grupo);
+        } : undefined}
+        grupoLiberado={grupoLiberado}
         textoVazio={soFavoritos ? "Nenhum favorito nesta seção." : "Nada encontrado"}
       />
 
-      <section className="painel coluna-player">
+      <section className="painel coluna-player" data-nav-coluna="player">
         {atual && variante ? (
           <>
             <div
@@ -706,6 +790,19 @@ export default function Painel({ canais, epg, tipo }: Props) {
           </div>
         )}
       </section>
+      {modal && (
+        <ParentalRapido
+          alvo={modal.alvo}
+          bloqueados={gruposBloqueados ? [...new Set(aoVivoCompleto
+            .filter((c) => gruposBloqueados.has(chaveBloqueio("aovivo", c.grupo)))
+            .map((c) => c.grupo))] : []}
+          liberado={grupoLiberado}
+          aoAutorizar={autorizarParental}
+          aoTravar={travarNovamente}
+          aoFechar={fecharParental}
+          aoConfigurar={() => navigate("/parental")}
+        />
+      )}
     </main>
   );
 }

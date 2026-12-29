@@ -112,15 +112,16 @@ export default function ListaVirtual<T>({
   // Foca o item i. Ele pode ainda não estar no DOM (a rolagem acabou de
   // acontecer), então tenta de novo por alguns frames. O preventScroll
   // evita que o navegador role por conta própria.
-  function focar(i: number, tentativas = TENTATIVAS_FOCO) {
+  function focar(i: number, tentativas = TENTATIVAS_FOCO, acao?: string) {
     requestAnimationFrame(() => {
       const item = itensRef.current[i];
       if (!item) return;
       const el = document.getElementById(idDe(item));
       if (el) {
-        el.focus({ preventScroll: true });
+        const botao = acao ? el.parentElement?.querySelector<HTMLElement>(`[data-acao-canal="${acao}"]`) : null;
+        (botao ?? el).focus({ preventScroll: true });
       } else if (tentativas > 0) {
-        focar(i, tentativas - 1);
+        focar(i, tentativas - 1, acao);
       }
     });
   }
@@ -128,7 +129,9 @@ export default function ListaVirtual<T>({
   // Cima/baixo pulam de linha em linha mantendo a coluna; esquerda/direita
   // ficam com a navegação espacial, que acha os vizinhos da mesma linha
   function aoTeclar(e: KeyboardEvent) {
-    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    const descer = e.key === "ArrowDown" || e.keyCode === 40;
+    const subir = e.key === "ArrowUp" || e.keyCode === 38;
+    if (!descer && !subir) return;
 
     const alvo = (e.target as HTMLElement).closest("[data-indice]");
     if (!(alvo instanceof HTMLElement)) return; // foco não está num item
@@ -136,10 +139,10 @@ export default function ListaVirtual<T>({
 
     const i = Number(alvo.dataset.indice);
     const salto = colunasRef.current;
-    let vizinho = e.key === "ArrowDown" ? i + salto : i - salto;
+    let vizinho = descer ? i + salto : i - salto;
+    if (vizinho < 0) return; // Da primeira linha, ↑ pode alcançar as opções e a busca.
     e.preventDefault();
     e.stopPropagation();
-    if (vizinho < 0) return;
     // A última linha pode ser mais curta: vai para o último item
     if (vizinho >= itensRef.current.length) {
       vizinho = itensRef.current.length - 1;
@@ -154,7 +157,7 @@ export default function ListaVirtual<T>({
     const fim = topo + alturaRef.current;
     if (topo < c.scrollTop) c.scrollTop = topo;
     else if (fim > c.scrollTop + c.clientHeight) c.scrollTop = fim - c.clientHeight;
-    focar(vizinho);
+    focar(vizinho, TENTATIVAS_FOCO, (e.target as HTMLElement).dataset.acaoCanal);
   }
 
   // Botão "voltar ao player" do Painel pede o canal que está tocando
